@@ -11,7 +11,7 @@ const postgresPools = new Map<string, import("pg").Pool>();
 
 export async function createDb(
   databaseUrl: string,
-  driver: DatabaseDriver = "neon-http",
+  driver: DatabaseDriver,
 ): Promise<AppDatabase> {
   if (driver === "node-postgres") {
     const [{ drizzle }, { Pool }] = await Promise.all([

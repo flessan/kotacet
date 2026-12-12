@@ -90,7 +90,7 @@ async function requireChannelAccess(
     return { ok: false, response: context.json({ error: "Unauthorized" }, 401) };
   }
 
-  const db = await createDb(environment.DATABASE_URL);
+  const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
   const [membership] = await db
     .select({
       channelId: channels.id,
@@ -166,7 +166,7 @@ app.get("/api/me", async (context) => {
     const session = await getSignedInUser(context);
     if (!session) return context.json({ error: "Unauthorized" }, 401);
 
-    const db = await createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
     const memberships = await db
       .select({
         id: channels.id,
@@ -202,7 +202,7 @@ app.post("/api/channels", async (context) => {
       );
     }
 
-    const db = await createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
     const [channel] = await db
       .insert(channels)
       .values({
@@ -245,7 +245,7 @@ app.get("/api/channels/:slug", async (context) => {
 
   try {
     const slug = context.req.param("slug").toLowerCase();
-    const db = await createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
     const [result] = await db
       .select({
         id: channels.id,
@@ -274,7 +274,7 @@ app.get("/api/channels/:slug/members", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"));
     if (!access.ok) return access.response;
 
-    const db = await createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
     const members = await db
       .select({
         id: channelMembers.id,
@@ -315,7 +315,7 @@ app.post("/api/channels/:slug/invitations", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
     if (!access.ok) return access.response;
 
-    const db = await createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
     const [pending] = await db
       .select({ total: count() })
       .from(moderatorInvitations)
@@ -365,7 +365,7 @@ app.post("/api/invitations/accept", async (context) => {
       return context.json({ error: "Invalid invitation link." }, 400);
     }
 
-    const db = await createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
     const now = new Date();
     const tokenHash = await hashInviteToken(token);
     const [invitation] = await db
@@ -424,7 +424,7 @@ app.delete("/api/channels/:slug/members/:memberId", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
     if (!access.ok) return access.response;
 
-    const db = await createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
     const memberId = context.req.param("memberId");
     const [target] = await db
       .select({
