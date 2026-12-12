@@ -10,7 +10,9 @@ import {
   Copy,
   Gamepad2,
   Headphones,
+  Link2,
   LogOut,
+  Send,
   Plus,
   Radio,
   Shield,
@@ -28,6 +30,15 @@ type Channel = {
   slug: string;
   displayName: string;
   role: ChannelRole;
+};
+type PublicChannel = {
+  slug: string;
+  displayName: string;
+  allowText: boolean;
+  allowDirectImages: boolean;
+  allowDirectVideos: boolean;
+  allowSocialEmbeds: boolean;
+  maxMessageLength: number;
 };
 type Member = {
   id: string;
@@ -152,7 +163,139 @@ function AuthScreen() {
   );
 }
 
-function App() {
+function SharePage({ slug }: { slug: string }) {
+  const [channel, setChannel] = useState<PublicChannel | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [viewerName, setViewerName] = useState("");
+  const [message, setMessage] = useState("");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ channel: PublicChannel }>(`/api/channels/${encodeURIComponent(slug)}`)
+      .then((result) => { if (active) setChannel(result.channel); })
+      .catch((cause) => {
+        if (active) setLoadError(cause instanceof Error ? cause.message : "Could not load this channel.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [slug]);
+
+  const canSendMedia = Boolean(
+    channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds,
+  );
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!channel) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiRequest<{ submission: { status: string } }>(
+        `/api/channels/${encodeURIComponent(slug)}/submissions`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            viewerName: viewerName.trim(),
+            message: message.trim(),
+            ...(url.trim() ? { url: url.trim() } : {}),
+          }),
+        },
+      );
+      setNotice(
+        result.submission.status === "queued"
+          ? "Sent. Your submission is in the stream queue."
+          : "Sent. Your submission is waiting for moderator review.",
+      );
+      setMessage("");
+      setUrl("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not send your submission.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="share-page">
+      <div className="share-frame">
+        <header className="share-topbar">
+          <a className="brand" href="/">
+            <span className="brand-mark"><AudioLines size={20} strokeWidth={2.6} /></span>
+            <span className="brand-name">kotacet</span>
+          </a>
+          <span className="share-top-note">VIEWER SUBMISSION</span>
+        </header>
+        {loading ? (
+          <div className="share-state"><span className="loading-mark"><AudioLines size={22} /></span><p>Opening the channel…</p></div>
+        ) : !channel ? (
+          <section className="share-state share-state-error">
+            <div className="share-state-icon"><Radio size={22} /></div>
+            <h1>Channel unavailable</h1>
+            <p>{loadError || "This viewer link may be invalid or no longer active."}</p>
+            <a className="quiet-button" href="/">Go to Kotacet <ArrowRight size={15} /></a>
+          </section>
+        ) : (
+          <section className="share-content">
+            <div className="share-intro">
+              <span className="eyebrow"><Radio size={14} /> SENDING TO</span>
+              <h1>{channel.displayName}</h1>
+              <p>Send a message or share something for the stream. No viewer account, no donation, no fuss.</p>
+              <div className="share-promises">
+                <span><CheckCircle2 size={15} /> Free to send</span>
+                <span><CheckCircle2 size={15} /> No account needed</span>
+              </div>
+            </div>
+            <form className="share-form panel" onSubmit={submit}>
+              <div className="share-form-heading">
+                <div><span className="eyebrow">YOUR SUBMISSION</span><h2>What should they see?</h2></div>
+                <span className="share-form-mark"><Send size={17} /></span>
+              </div>
+              <label>
+                Your name
+                <input value={viewerName} onChange={(event) => setViewerName(event.target.value)} maxLength={32} autoComplete="nickname" placeholder="Choose a display name" required />
+              </label>
+              {channel.allowText && (
+                <label>
+                  Message <span className="optional-label">OPTIONAL</span>
+                  <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={channel.maxMessageLength} rows={4} placeholder="Say something to the streamer…" />
+                  <span className="share-counter">{message.length}/{channel.maxMessageLength}</span>
+                </label>
+              )}
+              {canSendMedia && (
+                <label>
+                  Media link <span className="optional-label">OPTIONAL</span>
+                  <div className="share-url-input"><Link2 size={17} /><input type="url" value={url} onChange={(event) => setUrl(event.target.value)} maxLength={2048} placeholder="https://…" /></div>
+                  <span className="share-help">Direct image/video links or YouTube, TikTok, Instagram, X, and Twitch links. HTTPS only.</span>
+                </label>
+              )}
+              {!channel.allowText && !canSendMedia && (
+                <div className="share-unavailable">This channel is not accepting submissions right now.</div>
+              )}
+              {error && <div className="form-error" role="alert">{error}</div>}
+              {notice && <div className="share-success" role="status"><CheckCircle2 size={17} />{notice}</div>}
+              <button className="primary-button full-button" type="submit" disabled={busy || !viewerName.trim() || (!message.trim() && !url.trim()) || (!channel.allowText && !canSendMedia)}>
+                {busy ? "Sending…" : "Send to stream"} <ArrowRight size={16} />
+              </button>
+              <p className="share-privacy">Use public links only. Kotacet stores the link and message, not the media file itself.</p>
+            </form>
+          </section>
+        )}
+        <footer className="share-footer">
+          <span>Powered by <strong>kotacet</strong></span>
+          <span>Free interaction for livestreams</span>
+        </footer>
+      </div>
+    </main>
+  );
+}
+
+function WorkspaceApp() {
   const sessionQuery = authClient.useSession();
   const currentUser = sessionQuery.data?.user;
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -468,6 +611,18 @@ function App() {
       </main>
     </div>
   );
+}
+
+function App() {
+  const match = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
+  if (match) {
+    try {
+      return <SharePage slug={decodeURIComponent(match[1])} />;
+    } catch {
+      return <SharePage slug="" />;
+    }
+  }
+  return <WorkspaceApp />;
 }
 
 export default App;

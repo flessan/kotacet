@@ -86,10 +86,11 @@ Provider capabilities must be declared. If a provider has no delete API for a pa
 
 ## Security boundaries
 
-- Public submission endpoints are anonymous but rate-limited.
+- Public submission endpoints are anonymous but rate-limited to five submissions per visitor per minute per channel. Visitor identifiers are HMAC hashes and are never stored as raw IP addresses.
 - Owner and moderator routes require authenticated sessions and channel-scoped permissions.
 - Moderator permissions do not include owner account changes or secret management.
-- Social embeds use an explicit host allowlist.
+- Direct media URLs must use HTTPS and point to supported image/video extensions. Social embeds use an explicit host allowlist.
+- Kotacet never fetches arbitrary viewer URLs from the API server.
 - Never proxy arbitrary viewer URLs from the API. This avoids turning the application into an SSRF proxy.
 - Use a Content Security Policy and restrictive iframe permissions.
 - Cleanup removes application records and external files only when a supported provider deletion operation is available.

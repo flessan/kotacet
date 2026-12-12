@@ -28,11 +28,12 @@
 
 ## Phase 3: viewer submissions
 
-- [ ] Build the mobile-first anonymous share page.
-- [ ] Validate text and URL submissions with Zod.
-- [ ] Add domain allowlists and direct media URL detection.
-- [ ] Add per-IP and per-channel rate limits.
-- [ ] Add channel queue limits and blocked terms/domains.
+- [x] Build the mobile-first anonymous share page.
+- [x] Validate text and URL submissions with Zod.
+- [x] Add a supported social-host allowlist and direct media URL detection.
+- [x] Add per-IP and per-channel rate limits using short-lived HMAC visitor hashes.
+- [x] Enforce channel queue limits.
+- [ ] Add configurable blocked terms/domains and moderation rules.
 
 ## Phase 4: moderation and realtime
 
