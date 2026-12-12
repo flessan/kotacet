@@ -1,17 +1,18 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import * as authSchema from "@kotacet/database/auth-schema";
-import { createDb } from "./db";
+import { createDb, type DatabaseDriver } from "./db";
 
 export type AuthEnvironment = {
   DATABASE_URL: string;
+  DATABASE_DRIVER: DatabaseDriver;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL?: string;
   WEB_ORIGIN?: string;
   TRUSTED_ORIGINS?: string;
 };
 
-export function createAuth(environment: AuthEnvironment) {
+export async function createAuth(environment: AuthEnvironment) {
   if (!environment.DATABASE_URL) {
     throw new Error("DATABASE_URL is required to use authentication.");
   }
@@ -30,7 +31,7 @@ export function createAuth(environment: AuthEnvironment) {
       .filter(Boolean),
   ];
 
-  const db = createDb(environment.DATABASE_URL);
+  const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
 
   return betterAuth({
     appName: "Kotacet",

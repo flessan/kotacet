@@ -4,8 +4,8 @@
 
 Kotacet keeps one Hono API application and supports two runtimes:
 
-1. **Cloudflare:** Hono on Workers, with Cloudflare-specific realtime coordination added through a Durable Object adapter.
-2. **Self-hosted:** the same Hono routes on Node.js, backed by a normal PostgreSQL connection and a Node WebSocket adapter.
+1. **Cloudflare:** Hono on Workers, with Neon HTTP for hosted PostgreSQL and Cloudflare-specific realtime coordination added through a Durable Object adapter.
+2. **Self-hosted:** the same Hono routes on Node.js, backed by a reusable node-postgres pool and a Node WebSocket adapter. Any compatible PostgreSQL service may be used.
 
 Application rules, validation, permissions, queue transitions, and provider interfaces must not depend on a specific runtime.
 

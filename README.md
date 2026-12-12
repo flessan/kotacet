@@ -71,6 +71,7 @@ pnpm build
 Set these values in `.env`:
 
 - `DATABASE_URL`: PostgreSQL connection string.
+- `DATABASE_DRIVER`: optional. The Node server defaults to `node-postgres`; Cloudflare Workers default to `neon-http`.
 - `BETTER_AUTH_SECRET`: at least 32 random characters. Keep it private.
 - `BETTER_AUTH_URL`: canonical API/auth origin.
 - `WEB_ORIGIN`: frontend origin.
@@ -83,7 +84,7 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
-The Node.js API entry point is available with `pnpm dev:api:node`. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars.
+The Node.js API entry point is available with `pnpm dev:api:node`; it loads the root `.env` file and uses the standard `pg` driver, so any compatible PostgreSQL server can be used. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars; the Worker defaults to Neon HTTP.
 
 ## API endpoints currently available
 

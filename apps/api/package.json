@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787",
-    "dev:node": "tsx watch src/server.ts",
+    "dev:node": "node --watch --env-file=../../.env --import tsx src/server.ts",
     "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc --noEmit"
   },
@@ -17,12 +17,14 @@
     "@neondatabase/serverless": "^1.2.2",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.9.0"
+    "hono": "^4.9.0",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
-    "wrangler": "^4.40.0"
+    "wrangler": "^4.40.0",
+    "@types/pg": "^8.15.5"
   }
 }

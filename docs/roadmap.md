@@ -13,6 +13,7 @@
 
 - [x] Add Better Auth API handler with email/password authentication.
 - [x] Add Better Auth PostgreSQL schema.
+- [x] Add Node.js PostgreSQL driver alongside the Worker Neon HTTP driver.
 - [x] Add signed-in account and channel membership lookup endpoint.
 - [x] Add channel creation with owner membership and default settings.
 - [x] Add public channel metadata endpoint.

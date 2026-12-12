@@ -15,6 +15,7 @@ import { createDb } from "./db";
 
 type RuntimeBindings = {
   DATABASE_URL?: string;
+  DATABASE_DRIVER?: "neon-http" | "node-postgres";
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   WEB_ORIGIN?: string;
@@ -53,6 +54,7 @@ function getRuntimeEnvironment(bindings?: RuntimeBindings): AuthEnvironment | nu
 
   return {
     DATABASE_URL: databaseUrl,
+    DATABASE_DRIVER: values.DATABASE_DRIVER === "node-postgres" ? "node-postgres" : "neon-http",
     BETTER_AUTH_SECRET: secret,
     BETTER_AUTH_URL: values.BETTER_AUTH_URL,
     WEB_ORIGIN: values.WEB_ORIGIN,
@@ -71,7 +73,7 @@ async function getSignedInUser(context: Context<AppBindings>) {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return null;
 
-  const auth = createAuth(environment);
+  const auth = await createAuth(environment);
   return auth.api.getSession({ headers: context.req.raw.headers });
 }
 
@@ -88,7 +90,7 @@ async function requireChannelAccess(
     return { ok: false, response: context.json({ error: "Unauthorized" }, 401) };
   }
 
-  const db = createDb(environment.DATABASE_URL);
+  const db = await createDb(environment.DATABASE_URL);
   const [membership] = await db
     .select({
       channelId: channels.id,
@@ -148,7 +150,7 @@ app.all("/api/auth/*", async (context) => {
   if (!environment) return unavailable(context);
 
   try {
-    const auth = createAuth(environment);
+    const auth = await createAuth(environment);
     return await auth.handler(context.req.raw);
   } catch (error) {
     console.error("Authentication request failed:", error);
@@ -164,7 +166,7 @@ app.get("/api/me", async (context) => {
     const session = await getSignedInUser(context);
     if (!session) return context.json({ error: "Unauthorized" }, 401);
 
-    const db = createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL);
     const memberships = await db
       .select({
         id: channels.id,
@@ -200,7 +202,7 @@ app.post("/api/channels", async (context) => {
       );
     }
 
-    const db = createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL);
     const [channel] = await db
       .insert(channels)
       .values({
@@ -243,7 +245,7 @@ app.get("/api/channels/:slug", async (context) => {
 
   try {
     const slug = context.req.param("slug").toLowerCase();
-    const db = createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL);
     const [result] = await db
       .select({
         id: channels.id,
@@ -272,7 +274,7 @@ app.get("/api/channels/:slug/members", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"));
     if (!access.ok) return access.response;
 
-    const db = createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL);
     const members = await db
       .select({
         id: channelMembers.id,
@@ -313,7 +315,7 @@ app.post("/api/channels/:slug/invitations", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
     if (!access.ok) return access.response;
 
-    const db = createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL);
     const [pending] = await db
       .select({ total: count() })
       .from(moderatorInvitations)
@@ -363,7 +365,7 @@ app.post("/api/invitations/accept", async (context) => {
       return context.json({ error: "Invalid invitation link." }, 400);
     }
 
-    const db = createDb(environment.DATABASE_URL);
+    const db = await createDb(environment.DATABASE_URL);
     const now = new Date();
     const tokenHash = await hashInviteToken(token);
     const [invitation] = await db
@@ -422,7 +424,7 @@ app.delete("/api/channels/:slug/members/:memberId", async (context) => {
     const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
     if (!access.ok) return access.response;
 
-    const db = createDb(access.environment.DATABASE_URL);
+    const db = await createDb(access.environment.DATABASE_URL);
     const memberId = context.req.param("memberId");
     const [target] = await db
       .select({
