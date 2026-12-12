@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -45,16 +45,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect missing starter assets
-        id: starter-assets
-        shell: bash
-        run: |
-          if [ -f pnpm-lock.yaml ] && [ -f packages/database/migrations/meta/_journal.json ]; then
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -66,7 +56,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Prepare PostgreSQL schema
         run: pnpm db:push --force
@@ -76,9 +66,6 @@ jobs:
 
       - name: Typecheck all workspaces
         run: pnpm typecheck
-
-      - name: Generate database migrations
-        run: pnpm db:generate
 
       - name: Create clean migration database
         run: |
@@ -90,31 +77,18 @@ jobs:
             await client.end();
           '
 
-      - name: Verify migrations on an empty PostgreSQL database
+      - name: Verify committed migrations on an empty PostgreSQL database
         run: DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kotacet_migration_test pnpm db:migrate
 
-      - name: Upload generated database assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: kotacet-database-bootstrap
-          path: |
-            pnpm-lock.yaml
-            packages/database/migrations/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Check database schema migration drift
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- packages/database/migrations)" ]; then
+            git status --short -- packages/database/migrations
+            echo "::error::Database schema changed without a committed migration. Run pnpm db:generate and commit the generated files."
+            exit 1
+          fi
 
       - name: Build all applications
         run: pnpm build
 
-      - name: Commit initial template assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.starter-assets.outputs.required == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pnpm-lock.yaml packages/database/migrations
-          if git diff --cached --quiet; then
-            echo "No starter assets to commit."
-          else
-            git commit -m "chore: add lockfile and initial database migration"
-            git push
-          fi
