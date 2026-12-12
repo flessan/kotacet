@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context } from "hono";
 import {
@@ -839,6 +839,17 @@ app.patch("/api/channels/:slug/settings", async (context) => {
         updatedAt: channelSettings.updatedAt,
       });
 
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "settings.updated",
+        details: { fields: Object.keys(parsed.data) },
+      });
+    } catch (auditError) {
+      console.error("Could not record settings audit event:", auditError);
+    }
+
     await publishChannelEvent(context.env, access.channel.slug, "settings.updated");
     return context.json({ settings });
   } catch (error) {
@@ -868,24 +879,59 @@ app.get("/api/channels/:slug/members", async (context) => {
       .innerJoin(user, eq(channelMembers.userId, user.id))
       .where(eq(channelMembers.channelId, access.channel.id));
 
-    const [pending] = await db
-      .select({ total: count() })
+    const pendingInvitations = await db
+      .select({
+        id: moderatorInvitations.id,
+        createdAt: moderatorInvitations.createdAt,
+        expiresAt: moderatorInvitations.expiresAt,
+      })
       .from(moderatorInvitations)
       .where(and(
         eq(moderatorInvitations.channelId, access.channel.id),
         isNull(moderatorInvitations.acceptedAt),
         gt(moderatorInvitations.expiresAt, new Date()),
-      ));
+      ))
+      .orderBy(asc(moderatorInvitations.createdAt));
 
     return context.json({
       channel: access.channel,
       role: access.role,
       members,
-      pendingInvitations: pending?.total ?? 0,
+      pendingInvitations,
+      pendingInvitationCount: pendingInvitations.length,
     });
   } catch (error) {
     console.error("Could not load channel members:", error);
     return context.json({ error: "Could not load channel members." }, 500);
+  }
+});
+
+
+app.get("/api/channels/:slug/audit", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const events = await db
+      .select({
+        id: moderationEvents.id,
+        submissionId: moderationEvents.submissionId,
+        action: moderationEvents.action,
+        details: moderationEvents.details,
+        createdAt: moderationEvents.createdAt,
+        actorName: user.name,
+      })
+      .from(moderationEvents)
+      .leftJoin(user, eq(moderationEvents.actorUserId, user.id))
+      .where(eq(moderationEvents.channelId, access.channel.id))
+      .orderBy(desc(moderationEvents.createdAt))
+      .limit(100);
+
+    return context.json({ events });
+  } catch (error) {
+    console.error("Could not load channel audit events:", error);
+    return context.json({ error: "Could not load the audit log." }, 500);
   }
 });
 
@@ -911,12 +957,23 @@ app.post("/api/channels/:slug/invitations", async (context) => {
     const token = createInviteToken();
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
-    await db.insert(moderatorInvitations).values({
+    const [invitation] = await db.insert(moderatorInvitations).values({
       channelId: access.channel.id,
       tokenHash: await hashInviteToken(token),
       createdBy: access.session.user.id,
       expiresAt,
-    });
+    }).returning({ id: moderatorInvitations.id });
+
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "invitation.created",
+        details: { invitationId: invitation.id, expiresAt: expiresAt.toISOString() },
+      });
+    } catch (auditError) {
+      console.error("Could not record invitation audit event:", auditError);
+    }
 
     const origin = context.req.header("origin") || access.environment.WEB_ORIGIN || new URL(context.req.url).origin;
     return context.json({
@@ -927,6 +984,42 @@ app.post("/api/channels/:slug/invitations", async (context) => {
   } catch (error) {
     console.error("Could not create moderator invitation:", error);
     return context.json({ error: "Could not create moderator invitation." }, 500);
+  }
+});
+
+
+app.delete("/api/channels/:slug/invitations/:invitationId", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [revoked] = await db
+      .delete(moderatorInvitations)
+      .where(and(
+        eq(moderatorInvitations.id, context.req.param("invitationId")),
+        eq(moderatorInvitations.channelId, access.channel.id),
+        isNull(moderatorInvitations.acceptedAt),
+      ))
+      .returning({ id: moderatorInvitations.id });
+
+    if (!revoked) return context.json({ error: "Pending invitation not found." }, 404);
+
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "invitation.revoked",
+        details: { invitationId: revoked.id },
+      });
+    } catch (auditError) {
+      console.error("Could not record invitation revocation:", auditError);
+    }
+
+    return context.json({ success: true });
+  } catch (error) {
+    console.error("Could not revoke moderator invitation:", error);
+    return context.json({ error: "Could not revoke invitation." }, 500);
   }
 });
 
@@ -982,6 +1075,17 @@ app.post("/api/invitations/accept", async (context) => {
       throw error;
     }
 
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: invitation.channelId,
+        actorUserId: session.user.id,
+        action: "invitation.accepted",
+        details: {},
+      });
+    } catch (auditError) {
+      console.error("Could not record invitation acceptance:", auditError);
+    }
+
     const [channel] = await db
       .select({
         slug: channels.slug,
@@ -1008,6 +1112,7 @@ app.delete("/api/channels/:slug/members/:memberId", async (context) => {
     const [target] = await db
       .select({
         id: channelMembers.id,
+        userId: channelMembers.userId,
         role: channelMembers.role,
       })
       .from(channelMembers)
@@ -1023,6 +1128,16 @@ app.delete("/api/channels/:slug/members/:memberId", async (context) => {
     }
 
     await db.delete(channelMembers).where(eq(channelMembers.id, target.id));
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "moderator.removed",
+        details: { targetUserId: target.userId },
+      });
+    } catch (auditError) {
+      console.error("Could not record moderator removal:", auditError);
+    }
     return context.json({ success: true });
   } catch (error) {
     console.error("Could not remove channel member:", error);

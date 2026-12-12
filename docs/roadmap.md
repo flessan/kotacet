@@ -26,7 +26,7 @@
 - [x] Add end-to-end authentication and channel tests against PostgreSQL.
 - [ ] Add email verification and password reset configuration.
 - [x] Add owner-only channel settings API and Studio UI.
-- [ ] Add invitation revocation UI.
+- [x] Add owner-only invitation revocation API and Team panel UI.
 
 ## Phase 3: viewer submissions
 
@@ -64,7 +64,7 @@
 - [x] Run scheduled deletion of expired submission records.
 - [ ] Use third-party delete APIs only when available.
 - [x] Document Uguu's three-hour expiry and provider metadata handling.
-- [ ] Add abuse controls, CSP, iframe restrictions, and audit events.
+- [x] Add baseline abuse controls (per-channel rate limits, queue caps, smart rules), CSP, iframe host restrictions, security headers, and an owner/moderator audit log.
 - [ ] Add end-to-end tests for queue and playback lifecycle.
 
 ## Phase 7: self-hosted release

@@ -380,6 +380,95 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
   });
 
 
+
+  it("lets owners revoke unused invitations and exposes an audit trail to channel members", async () => {
+    const firstInvitationResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations",
+      { method: "POST", headers: { cookie, origin } },
+    );
+    expect(firstInvitationResponse.status).toBe(201);
+    const firstInvitation = await firstInvitationResponse.json() as { invitationUrl: string };
+    const token = new URL(firstInvitation.invitationUrl).searchParams.get("invite");
+
+    const moderatorCookie = await signUpAndGetCookie("audit-moderator");
+    const acceptResponse = await app.request(
+      "http://localhost:8787/api/invitations/accept",
+      {
+        method: "POST",
+        headers: { cookie: moderatorCookie, origin, "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      },
+    );
+    expect(acceptResponse.status).toBe(200);
+
+    const secondInvitationResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations",
+      { method: "POST", headers: { cookie, origin } },
+    );
+    expect(secondInvitationResponse.status).toBe(201);
+
+    const membersResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/members",
+      { headers: { cookie } },
+    );
+    expect(membersResponse.status).toBe(200);
+    const members = await membersResponse.json() as {
+      pendingInvitations: Array<{ id: string; expiresAt: string }>;
+    };
+    expect(members.pendingInvitations).toHaveLength(1);
+    const invitationId = members.pendingInvitations[0].id;
+
+    const forbiddenRevoke = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations/" + invitationId,
+      { method: "DELETE", headers: { cookie: moderatorCookie } },
+    );
+    expect(forbiddenRevoke.status).toBe(403);
+
+    const revokeResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations/" + invitationId,
+      { method: "DELETE", headers: { cookie } },
+    );
+    expect(revokeResponse.status).toBe(200);
+
+    const auditResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/audit",
+      { headers: { cookie } },
+    );
+    expect(auditResponse.status).toBe(200);
+    const audit = await auditResponse.json() as {
+      events: Array<{ action: string; actorName: string | null }>;
+    };
+    expect(audit.events.map((event) => event.action)).toContain("invitation.created");
+    expect(audit.events.map((event) => event.action)).toContain("invitation.accepted");
+    expect(audit.events.map((event) => event.action)).toContain("invitation.revoked");
+    expect(audit.events.some((event) => event.actorName === "Kotacet CI owner")).toBe(true);
+
+    const settingsAuditResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ maxQueueLength: 50 }),
+      },
+    );
+    expect(settingsAuditResponse.status).toBe(200);
+    const updatedAuditResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/audit",
+      { headers: { cookie } },
+    );
+    const updatedAudit = await updatedAuditResponse.json() as {
+      events: Array<{ action: string; details: Record<string, unknown> }>;
+    };
+    expect(updatedAudit.events[0].action).toBe("settings.updated");
+    expect(updatedAudit.events[0].details.fields).toEqual(["maxQueueLength"]);
+
+    const moderatorAudit = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/audit",
+      { headers: { cookie: moderatorCookie } },
+    );
+    expect(moderatorAudit.status).toBe(200);
+  });
+
   it("lets moderators manage the queue but not owner settings", async () => {
     const moderatorCookie = await signUpAndGetCookie("moderator");
 

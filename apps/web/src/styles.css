@@ -417,3 +417,26 @@ input:focus { border-color: #89b8e1; box-shadow: 0 0 0 3px rgba(70, 141, 203, .1
 @media (max-width: 700px) {
   .smart-rules-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Pending invitations and audit trail */
+.team-subsection { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e6eef4; }
+.team-subsection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.team-subsection-heading > div { display: grid; gap: 3px; }
+.team-subsection-heading strong { color: #35536d; font-size: 12px; }
+.team-subsection-heading span { color: #8ca0b1; font-size: 10px; }
+.pending-invitation-list, .audit-event-list { display: grid; gap: 8px; }
+.pending-invitation-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid #e4edf4; border-radius: 9px; background: #fbfdff; }
+.pending-invitation-row > div { display: grid; gap: 3px; }
+.pending-invitation-row strong { color: #3b5871; font-size: 11px; }
+.pending-invitation-row span { color: #8da1b1; font-size: 9px; }
+.audit-event-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #edf2f6; }
+.audit-event-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #edf5fb; color: #5b83a7; flex: 0 0 auto; }
+.audit-event-copy { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.audit-event-copy strong { color: #3a5871; font-size: 10px; }
+.audit-event-copy span, .audit-event-row time { color: #8da1b1; font-size: 9px; }
+.audit-event-row time { text-align: right; white-space: nowrap; }
+@media (max-width: 560px) {
+  .audit-event-row { align-items: flex-start; flex-wrap: wrap; }
+  .audit-event-row time { width: 100%; padding-left: 38px; text-align: left; }
+}

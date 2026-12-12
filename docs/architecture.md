@@ -24,7 +24,7 @@ The overlay must remain usable as a normal browser page. Desktop window placemen
 - A user can own or moderate multiple channels.
 - The first channel creator receives the `owner` role.
 - Channel membership is always scoped by channel ID and authenticated user ID.
-- Only owners can create moderator invitations or remove channel members.
+- Only owners can create/revoke moderator invitations or remove channel members.
 - Moderators can view channel members, but do not receive owner-level account or configuration privileges.
 
 Moderator invitations are bearer links:
@@ -85,11 +85,13 @@ Provider adapters must declare their size, media, expiry, and deletion capabilit
 - Public submission endpoints are anonymous but rate-limited to five submissions per visitor per minute per channel. Visitor identifiers are HMAC hashes and are never stored as raw IP addresses.
 - Owner and moderator routes require authenticated sessions and channel-scoped permissions.
 - Moderator permissions do not include owner account changes or secret management.
+- Channel members can read a bounded audit trail; only owners can revoke pending invitations. Audit records keep action names, actor IDs, and safe metadata, never invitation bearer tokens.
 - Direct media URLs must use HTTPS and point to supported image/video extensions. Social embeds use an explicit host allowlist.
 - Temporary uploads require channel-owner opt-in, a 25 MiB cap, and approved image/video extensions only; active HTML/SVG formats are excluded.
 - Kotacet never fetches arbitrary viewer URLs from the API server.
 - Never proxy arbitrary viewer URLs from the API. This avoids turning the application into an SSRF proxy.
-- Apply CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, HSTS, and a restrictive `Permissions-Policy` at the static hosting/reverse-proxy layer. The CSP allows scripts only from the app, Instagram, and X, with frames limited to the supported player/widget hosts.
+- Apply CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, HSTS, and a restrictive `Permissions-Policy` at the static hosting/reverse-proxy layer. The CSP allows scripts only from the app, Instagram, and X, with frames limited to supported player/widget hosts.
+- Audit settings changes, invitation creation/acceptance/revocation, moderator removals, and moderation actions. Never store invitation bearer tokens in audit details.
 - Cleanup removes application records and external files only when a supported provider deletion operation is available.
 
 ## Free-tier deployment

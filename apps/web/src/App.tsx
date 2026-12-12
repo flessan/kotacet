@@ -43,6 +43,18 @@ type PublicChannel = {
   allowTemporaryUploads: boolean;
   maxMessageLength: number;
 };
+type PendingInvitation = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+};
+type AuditEvent = {
+  id: string;
+  action: string;
+  actorName: string | null;
+  createdAt: string;
+  submissionId: string | null;
+};
 type Member = {
   id: string;
   userId: string;
@@ -79,6 +91,21 @@ type ChannelSettings = {
   updatedAt: string;
 };
 type ApiError = { error?: string };
+
+function formatAuditAction(action: string) {
+  const labels: Record<string, string> = {
+    "settings.updated": "Channel settings changed",
+    "invitation.created": "Moderator invitation created",
+    "invitation.accepted": "Moderator invitation accepted",
+    "invitation.revoked": "Moderator invitation revoked",
+    "moderator.removed": "Moderator access removed",
+    "approve": "Submission approved",
+    "reject": "Submission rejected",
+    "start": "Playback started",
+    "complete": "Playback completed",
+  };
+  return labels[action] || action.replace(/[._]/g, " ");
+}
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -705,7 +732,12 @@ function WorkspaceApp() {
   const [creatingChannel, setCreatingChannel] = useState(false);
   const [channelError, setChannelError] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
+  const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [revokingInvitationId, setRevokingInvitationId] = useState("");
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [auditError, setAuditError] = useState("");
   const [queueItems, setQueueItems] = useState<Submission[]>([]);
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [queueError, setQueueError] = useState("");
@@ -752,19 +784,44 @@ function WorkspaceApp() {
   async function refreshMembers(slug: string) {
     setLoadingMembers(true);
     try {
-      const result = await apiRequest<{ members: Member[] }>(`/api/channels/${encodeURIComponent(slug)}/members`);
+      const result = await apiRequest<{ members: Member[]; pendingInvitations: PendingInvitation[] }>(`/api/channels/${encodeURIComponent(slug)}/members`);
       setMembers(result.members);
+      setPendingInvitations(result.pendingInvitations);
     } catch (cause) {
       setInviteError(cause instanceof Error ? cause.message : "Could not load channel members.");
       setMembers([]);
+      setPendingInvitations([]);
     } finally {
       setLoadingMembers(false);
+    }
+  }
+
+
+  async function refreshAudit(slug: string) {
+    setLoadingAudit(true);
+    setAuditError("");
+    try {
+      const result = await apiRequest<{ events: AuditEvent[] }>(
+        "/api/channels/" + encodeURIComponent(slug) + "/audit",
+      );
+      setAuditEvents(result.events);
+    } catch (cause) {
+      setAuditError(cause instanceof Error ? cause.message : "Could not load the audit log.");
+      setAuditEvents([]);
+    } finally {
+      setLoadingAudit(false);
     }
   }
 
   useEffect(() => {
     if (currentUser) void refreshChannels();
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (!selectedSlug || !currentUser || activeTab !== "team") return;
+    void refreshMembers(selectedSlug);
+    void refreshAudit(selectedSlug);
+  }, [selectedSlug, currentUser?.id, activeTab]);
 
   async function refreshChannelSettings(slug: string) {
     setLoadingSettings(true);
@@ -938,8 +995,31 @@ function WorkspaceApp() {
       setInviteUrl(result.invitationUrl);
       setInviteExpiry(result.expiresAt);
       await refreshMembers(selectedChannel.slug);
+      await refreshAudit(selectedChannel.slug);
     } catch (cause) {
       setInviteError(cause instanceof Error ? cause.message : "Could not create invitation.");
+    }
+  }
+
+
+  async function revokeInvitation(invitation: PendingInvitation) {
+    if (!selectedChannel || selectedChannel.role !== "owner") return;
+    const confirmed = window.confirm("Revoke this unused invitation link?");
+    if (!confirmed) return;
+
+    setRevokingInvitationId(invitation.id);
+    setInviteError("");
+    try {
+      await apiRequest(
+        "/api/channels/" + encodeURIComponent(selectedChannel.slug) + "/invitations/" + encodeURIComponent(invitation.id),
+        { method: "DELETE" },
+      );
+      await refreshMembers(selectedChannel.slug);
+      await refreshAudit(selectedChannel.slug);
+    } catch (cause) {
+      setInviteError(cause instanceof Error ? cause.message : "Could not revoke invitation.");
+    } finally {
+      setRevokingInvitationId("");
     }
   }
 
@@ -972,6 +1052,7 @@ function WorkspaceApp() {
         { method: "DELETE" },
       );
       await refreshMembers(selectedChannel.slug);
+      await refreshAudit(selectedChannel.slug);
     } catch (cause) {
       setInviteError(cause instanceof Error ? cause.message : "Could not remove moderator.");
     }
@@ -1138,6 +1219,35 @@ function WorkspaceApp() {
                   </div>
                 )}
 
+
+                {pendingInvitations.length > 0 && (
+                  <section className="team-subsection">
+                    <div className="team-subsection-heading">
+                      <div><strong>Pending invitations</strong><span>{pendingInvitations.length} unused link{pendingInvitations.length === 1 ? "" : "s"}</span></div>
+                    </div>
+                    <div className="pending-invitation-list">
+                      {pendingInvitations.map((invitation) => (
+                        <div className="pending-invitation-row" key={invitation.id}>
+                          <div>
+                            <strong>Moderator invitation</strong>
+                            <span>Expires {new Date(invitation.expiresAt).toLocaleString()}</span>
+                          </div>
+                          {selectedChannel.role === "owner" && (
+                            <button
+                              className="small-action reject"
+                              type="button"
+                              onClick={() => void revokeInvitation(invitation)}
+                              disabled={revokingInvitationId === invitation.id}
+                            >
+                              {revokingInvitationId === invitation.id ? "Revoking…" : "Revoke"}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 <div className="member-list">
                   {loadingMembers ? <div className="muted-empty">Loading members…</div> : members.map((member) => (
                     <div className="member-row" key={member.id}>
@@ -1150,6 +1260,34 @@ function WorkspaceApp() {
                   {!loadingMembers && members.length === 0 && <div className="muted-empty">No members found.</div>}
                 </div>
                 <div className="team-footnote"><ShieldCheck size={15} /> Invitation links are bearer secrets. Share them only with people you trust.</div>
+
+                <section className="team-subsection audit-log-section">
+                  <div className="team-subsection-heading">
+                    <div><strong>Recent activity</strong><span>Last 100 access and moderation events</span></div>
+                    <button className="quiet-button" type="button" onClick={() => void refreshAudit(selectedChannel.slug)} disabled={loadingAudit}>
+                      {loadingAudit ? "Refreshing…" : "Refresh"}
+                    </button>
+                  </div>
+                  {auditError && <div className="form-error" role="alert">{auditError}</div>}
+                  {loadingAudit && auditEvents.length === 0 ? (
+                    <div className="muted-empty">Loading activity…</div>
+                  ) : auditEvents.length === 0 ? (
+                    <div className="muted-empty">No activity has been recorded yet.</div>
+                  ) : (
+                    <div className="audit-event-list">
+                      {auditEvents.map((event) => (
+                        <div className="audit-event-row" key={event.id}>
+                          <span className="audit-event-mark"><ShieldCheck size={14} /></span>
+                          <div className="audit-event-copy">
+                            <strong>{formatAuditAction(event.action)}</strong>
+                            <span>{event.actorName || "System"}</span>
+                          </div>
+                          <time>{new Date(event.createdAt).toLocaleString()}</time>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </article>
             ) : activeTab === "queue" ? (
 

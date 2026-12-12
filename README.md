@@ -28,7 +28,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 
 Moderators use the same workspace with channel-scoped queue permissions; they do not get owner settings.
 
-The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. The `/overlay/:channel` page reads the current playing item, supports direct images/videos, YouTube/Twitch embeds where valid, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh when a socket is unavailable. The self-hosted CI stack also verifies a full signup, channel creation, anonymous submission, and WebSocket notification through Caddy. Temporary upload providers and realtime transport are still pending.
+The studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links with owner revocation, recent audit activity, and a moderation queue. The public `/share/:channel` page accepts text, supported media links, and owner-enabled temporary uploads without viewer accounts. The `/overlay/:channel` page supports direct images/videos, official YouTube/Twitch/TikTok/Instagram/X embeds, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh. CI verifies signup, channel creation, anonymous submission, upload-provider behavior, audit permissions, and WebSocket notifications through Caddy.
 
 ## Stack
 
@@ -37,7 +37,7 @@ The current studio includes email/password authentication, channel creation, mem
 | Web | React, Vite, TypeScript |
 | API | Hono |
 | Cloud runtime | Cloudflare Workers |
-| Realtime on Cloudflare | Durable Objects (planned) |
+| Realtime on Cloudflare | Durable Objects |
 | Self-host runtime | Node.js with Hono's Node adapter |
 | Database | PostgreSQL; Neon is the hosted free-tier default |
 | ORM and migrations | Drizzle ORM and Drizzle Kit |
@@ -117,15 +117,17 @@ Open `http://localhost:8080`. The API applies committed Drizzle migrations befor
 | GET | `/api/channels/:slug/submissions` | Channel owner/moderator queue |
 | PATCH | `/api/channels/:slug/submissions/:submissionId` | Channel owner/moderator action |
 | GET | `/api/channels/:slug/members` | Channel owner/moderator |
+| GET | `/api/channels/:slug/audit` | Channel owner/moderator |
 | POST | `/api/channels/:slug/invitations` | Channel owner |
+| DELETE | `/api/channels/:slug/invitations/:invitationId` | Channel owner |
 | POST | `/api/invitations/accept` | Signed-in invitee |
 | DELETE | `/api/channels/:slug/members/:memberId` | Channel owner |
 
 Viewer submissions accept HTTPS links to direct images/videos and allowlisted social hosts. Kotacet does not fetch arbitrary URLs from the server or store media binaries. Per-client submissions are limited to five per minute per channel, and each channel has a configurable queue maximum.
 
-Channel settings are readable by channel members, but only owners can update moderation mode, blocked terms/domains, accepted submission types, queue limits, message length, and retention hours. Smart moderation currently falls back to manual review until the rules engine is implemented.
+Channel settings are readable by channel members, but only owners can update moderation mode, blocked terms/domains, accepted submission types, queue limits, message length, and retention hours. In smart mode, submissions matching a blocked word/phrase or domain are held for review; clean submissions enter the queue. Match reasons are visible to moderators, not anonymous viewers.
 
-Channel creation requires a unique slug and display name. The creator is added as the channel owner. Owners can create one-time moderator invitation links that expire after 48 hours and remove moderator memberships. Invitation links are bearer secrets: anyone holding one can claim it once, so share them privately.
+Channel creation requires a unique slug and display name. The creator is added as the channel owner. Owners can create one-time moderator invitation links that expire after 48 hours, revoke unused invitations, and remove moderator memberships. The Team panel shows pending invitations and the recent audit trail. Invitation links are bearer secrets: anyone holding one can claim it once, so share them privately.
 
 ## Media and privacy notes
 
@@ -141,7 +143,7 @@ The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. 
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, Docker Compose deployment, realtime updates, and opt-in Uguu temporary uploads are in place. Configurable abuse rules, browser-based UI end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, owner-configurable smart moderation, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, and baseline CSP/security headers are in place. Browser-based UI end-to-end tests, public HTTPS deployment verification, advanced abuse controls, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 
