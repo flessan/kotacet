@@ -142,9 +142,17 @@ jobs:
 
       - name: Run browser end-to-end lifecycle
         env:
-          KOTACET_BASE_URL: http://127.0.0.1:8080
+          KOTACET_BASE_URL: http://localhost:8080
           PLAYWRIGHT_PACKAGE_PATH: /tmp/kotacet-playwright/node_modules/playwright
         run: node tests/e2e/stream-flow.cjs
+
+      - name: Upload browser E2E failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotacet-browser-e2e-failure
+          path: kotacet-browser-e2e-failure.png
+          if-no-files-found: ignore
 
       - name: Smoke test realtime WebSocket through Caddy
         run: |

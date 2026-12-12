@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 const playwrightPath = process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright";
 const { chromium } = require(playwrightPath);
-const baseUrl = (process.env.KOTACET_BASE_URL || "http://127.0.0.1:8080").replace(/\/+$/, "");
+const baseUrl = (process.env.KOTACET_BASE_URL || "http://localhost:8080").replace(/\/+$/, "");
 const nonce = Date.now().toString(36);
 const slug = "e2e-" + nonce;
 const displayName = "E2E stream " + nonce;
@@ -23,8 +23,18 @@ async function main() {
   const context = await browser.newContext();
   const studio = await context.newPage();
   const browserErrors = [];
+  const failedApiResponses = [];
 
   studio.on("pageerror", (error) => browserErrors.push(error.message));
+  studio.on("response", async (response) => {
+    if (response.url().includes("/api/") && response.status() >= 400) {
+      failedApiResponses.push({
+        status: response.status(),
+        url: response.url(),
+        body: await response.text().catch(() => ""),
+      });
+    }
+  });
 
   let overlay = null;
   let viewer = null;
@@ -80,6 +90,16 @@ async function main() {
     console.log("Browser E2E passed: signup → channel → viewer submission → realtime queue → overlay playback → completion.");
   } catch (error) {
     const screenshotPage = viewer || overlay || studio;
+    const pageState = await screenshotPage.evaluate(() => ({
+      url: window.location.href,
+      title: document.title,
+      bodyText: document.body.innerText.slice(0, 4000),
+    })).catch(() => null);
+    console.error("Browser E2E diagnostics:", JSON.stringify({
+      pageState,
+      browserErrors,
+      failedApiResponses,
+    }, null, 2));
     await screenshotPage.screenshot({ path: "kotacet-browser-e2e-failure.png", fullPage: true }).catch(() => {});
     throw error;
   } finally {
