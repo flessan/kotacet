@@ -89,8 +89,8 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       slug: channelSlug,
       displayName: "Kotacet CI Channel",
       allowText: true,
-      moderationMode: undefined,
     });
+    expect(publicPayload.channel).not.toHaveProperty("moderationMode");
   });
 
   it("requires channel membership to view the moderation queue", async () => {
