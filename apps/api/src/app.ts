@@ -1,13 +1,18 @@
-import { and, count, eq, gt, isNull } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context } from "hono";
 import {
+  classifySubmissionUrl,
   createChannelSchema,
+  createSubmissionSchema,
 } from "@kotacet/shared";
 import {
   channelMembers,
   channelSettings,
   channels,
   moderatorInvitations,
+  submissionRateLimits,
+  submissions,
 } from "@kotacet/database/schema";
 import { user } from "@kotacet/database/auth-schema";
 import { createAuth, type AuthEnvironment } from "./auth";
@@ -137,6 +142,28 @@ async function hashInviteToken(token: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+let lastSubmissionRateLimitCleanup = 0;
+
+function getViewerIp(context: Context<AppBindings>) {
+  const forwardedIp = context.req.header("cf-connecting-ip") || context.req.header("x-real-ip") || "";
+  if (forwardedIp.trim()) return forwardedIp.trim().slice(0, 128);
+
+  const environment = context.env?.APP_ENV ?? process.env.APP_ENV;
+  return environment === "development" ? "local-development" : null;
+}
+
+async function hashViewerIp(ip: string, secret: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 app.get("/api/health", (context) => {
   return context.json({
     status: "ok",
@@ -255,6 +282,7 @@ app.get("/api/channels/:slug", async (context) => {
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        maxMessageLength: channelSettings.maxMessageLength,
       })
       .from(channels)
       .innerJoin(channelSettings, eq(channelSettings.channelId, channels.id))
@@ -266,6 +294,135 @@ app.get("/api/channels/:slug", async (context) => {
   } catch (error) {
     console.error("Could not load public channel:", error);
     return context.json({ error: "Could not load channel." }, 500);
+  }
+});
+
+app.use("/api/channels/:slug/submissions", bodyLimit({ maxSize: 8 * 1024 }));
+
+app.post("/api/channels/:slug/submissions", async (context) => {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return unavailable(context);
+
+  try {
+    const body = await context.req.json().catch(() => null);
+    const parsed = createSubmissionSchema.safeParse(body);
+    if (!parsed.success) {
+      return context.json({ error: "Check your name, message, and media link.", issues: parsed.error.issues }, 400);
+    }
+
+    const classification = classifySubmissionUrl(parsed.data.url);
+    if (!classification.ok) {
+      return context.json({ error: classification.reason }, 422);
+    }
+
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
+    const slug = context.req.param("slug").toLowerCase();
+    const [channel] = await db
+      .select({
+        id: channels.id,
+        moderationMode: channelSettings.moderationMode,
+        maxQueueLength: channelSettings.maxQueueLength,
+        maxMessageLength: channelSettings.maxMessageLength,
+        allowText: channelSettings.allowText,
+        allowDirectImages: channelSettings.allowDirectImages,
+        allowDirectVideos: channelSettings.allowDirectVideos,
+        allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+      })
+      .from(channels)
+      .innerJoin(channelSettings, eq(channelSettings.channelId, channels.id))
+      .where(eq(channels.slug, slug))
+      .limit(1);
+
+    if (!channel) return context.json({ error: "Channel not found." }, 404);
+    if (parsed.data.message.length > channel.maxMessageLength) {
+      return context.json({ error: "Message is longer than this channel allows." }, 400);
+    }
+    if (!parsed.data.url && !channel.allowText) {
+      return context.json({ error: "This channel is not accepting text-only messages." }, 403);
+    }
+    if (classification.mediaType === "image" && !channel.allowDirectImages) {
+      return context.json({ error: "This channel is not accepting direct image links." }, 403);
+    }
+    if (classification.mediaType === "video" && !channel.allowDirectVideos) {
+      return context.json({ error: "This channel is not accepting direct video links." }, 403);
+    }
+    if (classification.mediaType === "social" && !channel.allowSocialEmbeds) {
+      return context.json({ error: "This channel is not accepting social links." }, 403);
+    }
+
+    const ip = getViewerIp(context);
+    if (!ip) {
+      return context.json({
+        error: "The server could not identify your network address. Configure your reverse proxy to set X-Real-IP.",
+      }, 503);
+    }
+
+    const now = new Date();
+    const visitorHash = await hashViewerIp(ip, environment.BETTER_AUTH_SECRET);
+    const windowStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+    const [rateBucket] = await db
+      .insert(submissionRateLimits)
+      .values({ channelId: channel.id, visitorHash, windowStart, requestCount: 1 })
+      .onConflictDoUpdate({
+        target: [
+          submissionRateLimits.channelId,
+          submissionRateLimits.visitorHash,
+          submissionRateLimits.windowStart,
+        ],
+        set: { requestCount: sql`${submissionRateLimits.requestCount} + 1` },
+      })
+      .returning({ requestCount: submissionRateLimits.requestCount });
+
+    if (rateBucket && rateBucket.requestCount > 5) {
+      return context.json({ error: "Please wait a minute before sending another submission." }, 429);
+    }
+
+    if (now.getTime() - lastSubmissionRateLimitCleanup > 60 * 60 * 1000) {
+      lastSubmissionRateLimitCleanup = now.getTime();
+      await db
+        .delete(submissionRateLimits)
+        .where(lt(submissionRateLimits.windowStart, new Date(now.getTime() - 24 * 60 * 60 * 1000)));
+    }
+
+    const [queue] = await db
+      .select({ total: count() })
+      .from(submissions)
+      .where(and(
+        eq(submissions.channelId, channel.id),
+        inArray(submissions.status, ["queued", "pending_review"]),
+      ));
+    if ((queue?.total ?? 0) >= channel.maxQueueLength) {
+      return context.json({ error: "This channel queue is full. Try again later." }, 429);
+    }
+
+    const status = channel.moderationMode === "auto" ? "queued" : "pending_review";
+    const [submission] = await db
+      .insert(submissions)
+      .values({
+        channelId: channel.id,
+        viewerName: parsed.data.viewerName,
+        message: parsed.data.message,
+        submittedUrl: parsed.data.url ?? null,
+        provider: classification.provider,
+        mediaType: classification.mediaType,
+        status,
+        metadata: { moderationMode: channel.moderationMode },
+      })
+      .returning({
+        id: submissions.id,
+        status: submissions.status,
+        createdAt: submissions.createdAt,
+      });
+
+    return context.json({
+      submission,
+      message: status === "queued"
+        ? "Your submission was added to the queue."
+        : "Your submission was sent for moderator review.",
+    }, 201);
+  } catch (error) {
+    console.error("Could not accept viewer submission:", error);
+    return context.json({ error: "Could not send your submission right now." }, 500);
   }
 });
 
