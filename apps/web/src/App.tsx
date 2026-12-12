@@ -469,7 +469,7 @@ function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider;
     const scriptUrl = provider === "x"
       ? "https://platform.x.com/widgets.js"
       : "https://www.instagram.com/embed.js";
-    const scriptSelector = \`script[data-kotacet-embed="\${provider}"]\`;
+    const scriptSelector = 'script[data-kotacet-embed="' + provider + '"]';
     let script = document.querySelector<HTMLScriptElement>(scriptSelector);
     const created = !script;
     if (!script) {
