@@ -9,7 +9,7 @@ services:
     volumes:
       - kotacet_postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"${POSTGRES_USER}\" -d \"${POSTGRES_DB}\""]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-kotacet}", "-d", "${POSTGRES_DB:-kotacet}"]
       interval: 5s
       timeout: 5s
       retries: 15

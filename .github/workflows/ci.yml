@@ -106,6 +106,23 @@ jobs:
           EOF
           docker compose --env-file .env.docker.ci config --quiet
 
-      - name: Build self-hosted Docker images
-        run: docker compose --env-file .env.docker.ci build --progress plain
+      - name: Start self-hosted Docker stack
+        run: docker compose --env-file .env.docker.ci up -d --build --progress plain
+
+      - name: Smoke test self-hosted stack
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null && curl --fail --silent http://127.0.0.1:8080/api/health; then
+              echo "Kotacet web and API are reachable through Caddy."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose --env-file .env.docker.ci ps
+          docker compose --env-file .env.docker.ci logs --no-color
+          exit 1
+
+      - name: Stop self-hosted Docker stack
+        if: always()
+        run: docker compose --env-file .env.docker.ci down -v
 
