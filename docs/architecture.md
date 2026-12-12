@@ -1,0 +1,84 @@
+# Architecture
+
+## Runtime targets
+
+Kotacet keeps one Hono API application and supports two runtimes:
+
+1. **Cloudflare:** Hono on Workers, with Cloudflare-specific realtime coordination added through a Durable Object adapter.
+2. **Self-hosted:** the same Hono routes on Node.js, backed by a normal PostgreSQL connection and a Node WebSocket adapter.
+
+Application rules, validation, permissions, queue transitions, and provider interfaces must not depend on a specific runtime.
+
+## Web surfaces
+
+- `/share/:channel`: anonymous viewer entry point. Accepts a display name, optional message, and a supported URL.
+- `/studio/:channel`: owner dashboard for channel settings, playback, queue status, and moderator management.
+- `/moderate/:channel`: restricted moderator workspace.
+- `/overlay/:channel`: compact media presentation surface intended to be opened in a separate browser window.
+
+The overlay must remain usable as a normal browser page. Desktop window placement, transparency, and click-through are operating-system/browser configuration concerns, not application requirements.
+
+## Queue lifecycle
+
+Planned state machine:
+
+```text
+received
+  -> validating
+  -> queued       (auto-approve or moderator approval)
+  -> playing
+  -> completed
+  -> purged
+```
+
+Alternative transitions:
+
+- `validating -> pending_review` when manual or smart moderation requires a decision.
+- `pending_review -> queued` after moderator approval.
+- `pending_review -> rejected -> purged` after rejection and retention.
+- `queued -> rejected` when a moderator removes an item before playback.
+
+Auto-approve does not mean unrestricted playback. Every submission still passes schema validation, URL policy, rate limiting, per-channel queue limits, and media-type settings.
+
+## Realtime events
+
+The Cloudflare adapter is planned around one Durable Object per channel. The self-hosted adapter will use a Node-compatible WebSocket implementation. Both adapters publish the same application events:
+
+- `submission.created`
+- `submission.queued`
+- `submission.pending_review`
+- `submission.approved`
+- `submission.rejected`
+- `playback.started`
+- `playback.completed`
+- `queue.updated`
+
+PostgreSQL remains the durable source of truth. Realtime messages are notifications, not the only copy of state.
+
+## Data ownership
+
+Kotacet stores channel configuration, account and membership references, messages, submitted URLs, moderation actions, and lifecycle timestamps. It does not store uploaded media binaries.
+
+The media-provider package will expose adapters such as:
+
+- `upload(file)`
+- `getExpiry(upload)`
+- `delete(upload)`
+
+Provider capabilities must be declared. If a provider has no delete API for a particular upload type, Kotacet must rely on the provider's published expiry and say so in the UI.
+
+## Security boundaries
+
+- Public submission endpoints are anonymous but rate-limited.
+- Owner and moderator routes require authenticated sessions and channel-scoped permissions.
+- Moderator permissions do not include owner account changes or secret management.
+- Social embeds use an explicit host allowlist.
+- Never proxy arbitrary viewer URLs from the API. This avoids turning the application into an SSRF proxy.
+- Use a Content Security Policy and restrictive iframe permissions.
+- Cleanup removes application records and external files only when a supported provider deletion operation is available.
+
+## Free-tier deployment
+
+The hosted target uses Cloudflare Pages/Workers and Neon PostgreSQL. Free plans have quotas and are not an uptime guarantee. Keep usage visible and avoid features that silently create high-frequency polling or unbounded realtime connections.
+
+The self-hosted target uses Docker Compose, Node.js, and PostgreSQL. No Neon or Cloudflare account should be mandatory for self-hosted users.

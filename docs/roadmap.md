@@ -1,0 +1,55 @@
+# Roadmap
+
+## Phase 1: foundation
+
+- [x] Create repository and monorepo workspace.
+- [x] Add React/Vite web shell.
+- [x] Add reusable Hono API entry points for Workers and Node.js.
+- [x] Add shared validation types and initial PostgreSQL schema.
+- [ ] Add linting, unit tests, and CI.
+
+## Phase 2: identity and channels
+
+- [ ] Add Better Auth for owner and moderator accounts.
+- [ ] Add channel creation and unique public slugs.
+- [ ] Add role-based channel membership.
+- [ ] Add secure moderator invitations.
+
+## Phase 3: viewer submissions
+
+- [ ] Build the mobile-first anonymous share page.
+- [ ] Validate text and URL submissions with Zod.
+- [ ] Add domain allowlists and direct media URL detection.
+- [ ] Add per-IP and per-channel rate limits.
+- [ ] Add channel queue limits and blocked terms/domains.
+
+## Phase 4: moderation and realtime
+
+- [ ] Implement auto-approve as the default mode.
+- [ ] Implement manual and smart moderation modes.
+- [ ] Add Cloudflare Durable Object realtime adapter.
+- [ ] Add Node.js WebSocket adapter for self-hosting.
+- [ ] Add moderator queue controls and permission tests.
+
+## Phase 5: media and playback
+
+- [ ] Add direct image/video previews.
+- [ ] Add official embeds for supported social platforms.
+- [ ] Add media-provider adapters for temporary file hosting.
+- [ ] Add browser playback queue and TTS.
+- [ ] Build the separate overlay page.
+
+## Phase 6: retention and hardening
+
+- [ ] Purge completed and rejected submissions.
+- [ ] Use third-party delete APIs only when available.
+- [ ] Document third-party file expiry and deletion guarantees.
+- [ ] Add abuse controls, CSP, iframe restrictions, and audit events.
+- [ ] Add end-to-end tests for queue and playback lifecycle.
+
+## Phase 7: self-hosted release
+
+- [ ] Add Docker Compose and production Dockerfiles.
+- [ ] Support standard PostgreSQL without Neon-specific services.
+- [ ] Add environment validation and migration commands.
+- [ ] Write a backup, upgrade, and uninstall guide.
