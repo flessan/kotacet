@@ -117,3 +117,17 @@ export function classifySubmissionUrl(input?: string): SubmissionLinkClassificat
 
 export const moderationActionSchema = z.enum(["approve", "reject", "start", "complete"]);
 export type ModerationAction = z.infer<typeof moderationActionSchema>;
+
+
+export const updateChannelSettingsSchema = z.object({
+  moderationMode: moderationModeSchema.optional(),
+  allowText: z.boolean().optional(),
+  allowDirectImages: z.boolean().optional(),
+  allowDirectVideos: z.boolean().optional(),
+  allowSocialEmbeds: z.boolean().optional(),
+  maxQueueLength: z.number().int().min(1).max(100).optional(),
+  maxMessageLength: z.number().int().min(1).max(500).optional(),
+  submissionRetentionHours: z.number().int().min(1).max(720).optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, {
+  message: "Choose at least one channel setting to update.",
+});

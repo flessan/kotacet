@@ -5,6 +5,7 @@ import {
   createSubmissionSchema,
   moderationActionSchema,
   moderationModeSchema,
+  updateChannelSettingsSchema,
   submissionStatusSchema,
 } from "./index";
 
@@ -68,6 +69,23 @@ describe("createSubmissionSchema", () => {
       viewerName: "viewer",
       message: "m".repeat(501),
     }).success).toBe(false);
+  });
+});
+
+describe("updateChannelSettingsSchema", () => {
+  it("accepts valid moderation and submission settings", () => {
+    expect(updateChannelSettingsSchema.safeParse({
+      moderationMode: "manual",
+      allowText: false,
+      maxQueueLength: 50,
+      submissionRetentionHours: 72,
+    }).success).toBe(true);
+  });
+
+  it("rejects unsafe limits and empty updates", () => {
+    expect(updateChannelSettingsSchema.safeParse({}).success).toBe(false);
+    expect(updateChannelSettingsSchema.safeParse({ maxQueueLength: 500 }).success).toBe(false);
+    expect(updateChannelSettingsSchema.safeParse({ submissionRetentionHours: 0 }).success).toBe(false);
   });
 });
 

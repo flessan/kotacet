@@ -6,6 +6,7 @@ import {
   createChannelSchema,
   createSubmissionSchema,
   moderationActionSchema,
+  updateChannelSettingsSchema,
 } from "@kotacet/shared";
 import {
   channelMembers,
@@ -625,6 +626,76 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
     }
     console.error("Could not update submission status:", error);
     return context.json({ error: "Could not update submission status." }, 500);
+  }
+});
+
+
+
+app.get("/api/channels/:slug/settings", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [settings] = await db
+      .select({
+        moderationMode: channelSettings.moderationMode,
+        maxQueueLength: channelSettings.maxQueueLength,
+        maxMessageLength: channelSettings.maxMessageLength,
+        allowText: channelSettings.allowText,
+        allowDirectImages: channelSettings.allowDirectImages,
+        allowDirectVideos: channelSettings.allowDirectVideos,
+        allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        submissionRetentionHours: channelSettings.submissionRetentionHours,
+        updatedAt: channelSettings.updatedAt,
+      })
+      .from(channelSettings)
+      .where(eq(channelSettings.channelId, access.channel.id))
+      .limit(1);
+
+    if (!settings) return context.json({ error: "Channel settings not found." }, 404);
+    return context.json({ settings, canEdit: access.role === "owner" });
+  } catch (error) {
+    console.error("Could not load channel settings:", error);
+    return context.json({ error: "Could not load channel settings." }, 500);
+  }
+});
+
+app.patch("/api/channels/:slug/settings", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+    if (access.role !== "owner") {
+      return context.json({ error: "Only the channel owner can change settings." }, 403);
+    }
+
+    const body = await context.req.json().catch(() => null);
+    const parsed = updateChannelSettingsSchema.safeParse(body);
+    if (!parsed.success) {
+      return context.json({ error: "Check the channel settings.", issues: parsed.error.issues }, 400);
+    }
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [settings] = await db
+      .update(channelSettings)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(channelSettings.channelId, access.channel.id))
+      .returning({
+        moderationMode: channelSettings.moderationMode,
+        maxQueueLength: channelSettings.maxQueueLength,
+        maxMessageLength: channelSettings.maxMessageLength,
+        allowText: channelSettings.allowText,
+        allowDirectImages: channelSettings.allowDirectImages,
+        allowDirectVideos: channelSettings.allowDirectVideos,
+        allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        submissionRetentionHours: channelSettings.submissionRetentionHours,
+        updatedAt: channelSettings.updatedAt,
+      });
+
+    return context.json({ settings });
+  } catch (error) {
+    console.error("Could not update channel settings:", error);
+    return context.json({ error: "Could not update channel settings." }, 500);
   }
 });
 

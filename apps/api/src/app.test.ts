@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import { channelSettings } from "@kotacet/database/schema";
 import { app } from "./app";
-import { closeDbPools, createDb } from "./db";
+import { closeDbPools } from "./db";
 
 const databaseUrl = process.env.DATABASE_URL;
 const enabled = Boolean(databaseUrl);
@@ -174,10 +172,16 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
   });
 
   it("routes manual submissions through review and records moderator actions", async () => {
-    const db = await createDb(databaseUrl as string, "node-postgres");
-    await db.update(channelSettings)
-      .set({ moderationMode: "manual" })
-      .where(eq(channelSettings.channelId, channelId));
+    const settingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ moderationMode: "manual" }),
+      },
+    );
+    expect(settingsResponse.status).toBe(200);
+    expect((await settingsResponse.json() as { settings: { moderationMode: string } }).settings.moderationMode).toBe("manual");
 
     const submitResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
