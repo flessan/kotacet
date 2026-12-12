@@ -69,7 +69,8 @@
 
 ## Phase 7: self-hosted release
 
-- [x] Add Docker Compose and production Dockerfiles.
+- [x] Add Docker Compose, Caddy reverse proxy, and Node.js/web Dockerfiles.
+- [x] Smoke-test the complete Compose stack in GitHub Actions.
 - [x] Support standard PostgreSQL without Neon-specific services.
 - [x] Add environment validation and migration commands.
 - [x] Write a backup, upgrade, and uninstall guide.
