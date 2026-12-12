@@ -113,3 +113,7 @@ export function classifySubmissionUrl(input?: string): SubmissionLinkClassificat
     reason: "Use a direct image/video URL or a link from a supported social platform.",
   };
 }
+
+
+export const moderationActionSchema = z.enum(["approve", "reject", "start", "complete"]);
+export type ModerationAction = z.infer<typeof moderationActionSchema>;

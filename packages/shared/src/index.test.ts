@@ -3,6 +3,7 @@ import {
   classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
+  moderationActionSchema,
   moderationModeSchema,
   submissionStatusSchema,
 } from "./index";
@@ -89,6 +90,11 @@ describe("createChannelSchema", () => {
 describe("queue enums", () => {
   it("supports all moderation modes", () => {
     expect(moderationModeSchema.options).toEqual(["auto", "manual", "smart"]);
+  });
+
+  it("accepts supported queue actions only", () => {
+    expect(moderationActionSchema.options).toEqual(["approve", "reject", "start", "complete"]);
+    expect(moderationActionSchema.safeParse("delete").success).toBe(false);
   });
 
   it("includes terminal submission states", () => {

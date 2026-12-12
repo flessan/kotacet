@@ -1,16 +1,18 @@
-import { and, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context } from "hono";
 import {
   classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
+  moderationActionSchema,
 } from "@kotacet/shared";
 import {
   channelMembers,
   channelSettings,
   channels,
   moderatorInvitations,
+  moderationEvents,
   submissionRateLimits,
   submissions,
 } from "@kotacet/database/schema";
@@ -425,6 +427,150 @@ app.post("/api/channels/:slug/submissions", async (context) => {
     return context.json({ error: "Could not send your submission right now." }, 500);
   }
 });
+
+
+app.get("/api/channels/:slug/submissions", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const items = await db
+      .select({
+        id: submissions.id,
+        viewerName: submissions.viewerName,
+        message: submissions.message,
+        submittedUrl: submissions.submittedUrl,
+        provider: submissions.provider,
+        mediaType: submissions.mediaType,
+        status: submissions.status,
+        createdAt: submissions.createdAt,
+      })
+      .from(submissions)
+      .where(and(
+        eq(submissions.channelId, access.channel.id),
+        inArray(submissions.status, ["pending_review", "queued", "playing"]),
+      ))
+      .orderBy(asc(submissions.createdAt))
+      .limit(100);
+
+    return context.json({ items, channel: access.channel, role: access.role });
+  } catch (error) {
+    console.error("Could not load the submission queue:", error);
+    return context.json({ error: "Could not load the submission queue." }, 500);
+  }
+});
+
+app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const body = await context.req.json().catch(() => null);
+    const parsed = moderationActionSchema.safeParse((body as { action?: unknown } | null)?.action);
+    if (!parsed.success) return context.json({ error: "Unsupported moderation action." }, 400);
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const submissionId = context.req.param("submissionId");
+    const [current] = await db
+      .select({
+        id: submissions.id,
+        status: submissions.status,
+      })
+      .from(submissions)
+      .where(and(
+        eq(submissions.id, submissionId),
+        eq(submissions.channelId, access.channel.id),
+      ))
+      .limit(1);
+
+    if (!current) return context.json({ error: "Submission not found." }, 404);
+
+    const action = parsed.data;
+    const canTransition =
+      (action === "approve" && current.status === "pending_review") ||
+      (action === "reject" && (current.status === "pending_review" || current.status === "queued")) ||
+      (action === "start" && current.status === "queued") ||
+      (action === "complete" && current.status === "playing");
+
+    if (!canTransition) {
+      return context.json({ error: "This submission can no longer receive that action." }, 409);
+    }
+
+    if (action === "start") {
+      const [playing] = await db
+        .select({ id: submissions.id })
+        .from(submissions)
+        .where(and(
+          eq(submissions.channelId, access.channel.id),
+          eq(submissions.status, "playing"),
+          ne(submissions.id, current.id),
+        ))
+        .limit(1);
+
+      if (playing) {
+        return context.json({ error: "Finish the currently playing submission first." }, 409);
+      }
+    }
+
+    const now = new Date();
+    const nextStatus =
+      action === "approve" ? "queued" :
+      action === "reject" ? "rejected" :
+      action === "start" ? "playing" : "completed";
+    const updateValues: Partial<typeof submissions.$inferInsert> = { status: nextStatus };
+
+    if (action === "approve") updateValues.approvedAt = now;
+    if (action === "start") updateValues.startedAt = now;
+
+    if (action === "reject" || action === "complete") {
+      const [settings] = await db
+        .select({ retentionHours: channelSettings.submissionRetentionHours })
+        .from(channelSettings)
+        .where(eq(channelSettings.channelId, access.channel.id))
+        .limit(1);
+      const retentionHours = Math.max(1, settings?.retentionHours ?? 24);
+      updateValues.purgeAt = new Date(now.getTime() + retentionHours * 60 * 60 * 1000);
+    }
+
+    if (action === "reject") {
+      updateValues.moderationReason = "Rejected by a channel moderator";
+    }
+    if (action === "complete") updateValues.completedAt = now;
+
+    const [updated] = await db
+      .update(submissions)
+      .set(updateValues)
+      .where(and(
+        eq(submissions.id, current.id),
+        eq(submissions.channelId, access.channel.id),
+        eq(submissions.status, current.status),
+      ))
+      .returning({
+        id: submissions.id,
+        status: submissions.status,
+        purgeAt: submissions.purgeAt,
+      });
+
+    if (!updated) {
+      return context.json({ error: "This submission was changed by another moderator. Refresh the queue." }, 409);
+    }
+
+    await db.insert(moderationEvents).values({
+      channelId: access.channel.id,
+      submissionId: current.id,
+      actorUserId: access.session.user.id,
+      action,
+      details: { from: current.status, to: updated.status },
+    });
+
+    return context.json({ submission: updated });
+  } catch (error) {
+    console.error("Could not update submission status:", error);
+    return context.json({ error: "Could not update submission status." }, 500);
+  }
+});
+
 
 app.get("/api/channels/:slug/members", async (context) => {
   try {
