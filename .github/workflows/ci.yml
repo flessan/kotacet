@@ -122,6 +122,69 @@ jobs:
           docker compose --env-file .env.docker.ci logs --no-color
           exit 1
 
+      - name: Smoke test realtime WebSocket through Caddy
+        run: |
+          pnpm --filter @kotacet/api exec node --input-type=module -e '
+            import { WebSocket } from "ws";
+            const origin = "http://localhost:8080";
+            const slug = "ci-ws-" + Date.now().toString(36);
+            const signUp = await fetch(origin + "/api/auth/sign-up/email", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin },
+              body: JSON.stringify({
+                name: "Kotacet WebSocket CI",
+                email: slug + "@example.test",
+                password: "kotacet-ci-password"
+              })
+            });
+            if (!signUp.ok) throw new Error("Signup failed: " + signUp.status + " " + await signUp.text());
+            const setCookies = signUp.headers.getSetCookie?.() ?? [signUp.headers.get("set-cookie") ?? ""];
+            const cookie = setCookies.map(value => value.split(";")[0]).filter(Boolean).join("; ");
+            if (!cookie) throw new Error("Signup did not return a session cookie.");
+
+            const createChannel = await fetch(origin + "/api/channels", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin, cookie },
+              body: JSON.stringify({ slug, displayName: "WebSocket CI" })
+            });
+            if (!createChannel.ok) throw new Error("Channel creation failed: " + createChannel.status + " " + await createChannel.text());
+
+            const socket = new WebSocket("ws://localhost:8080/api/realtime/" + slug, {
+              headers: { Origin: origin }
+            });
+            await new Promise((resolve, reject) => {
+              const timeout = setTimeout(() => reject(new Error("WebSocket event timed out.")), 10000);
+              let connected = false;
+              socket.on("message", async (raw) => {
+                try {
+                  const event = JSON.parse(raw.toString());
+                  if (event.type === "connected" && !connected) {
+                    connected = true;
+                    const submission = await fetch(origin + "/api/channels/" + slug + "/submissions", {
+                      method: "POST",
+                      headers: { "content-type": "application/json", "x-real-ip": "198.51.100.80" },
+                      body: JSON.stringify({ viewerName: "CI viewer", message: "Realtime test" })
+                    });
+                    if (!submission.ok) throw new Error("Submission failed: " + submission.status + " " + await submission.text());
+                  } else if (event.type === "queue.updated") {
+                    clearTimeout(timeout);
+                    socket.close();
+                    resolve();
+                  }
+                } catch (error) {
+                  clearTimeout(timeout);
+                  socket.close();
+                  reject(error);
+                }
+              });
+              socket.on("error", (error) => {
+                clearTimeout(timeout);
+                reject(error);
+              });
+            });
+            console.log("WebSocket connected through Caddy and received queue.updated.");
+          '
+
       - name: Stop self-hosted Docker stack
         if: always()
         run: docker compose --env-file .env.docker.ci down -v

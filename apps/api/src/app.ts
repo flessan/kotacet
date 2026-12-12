@@ -303,6 +303,8 @@ app.get("/api/channels/:slug", async (context) => {
 
 
 app.get("/api/realtime/:slug", async (context) => {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return unavailable(context);
   const namespace = context.env?.REALTIME;
   if (!namespace) return context.json({ error: "Realtime is unavailable on this runtime." }, 503);
   if (context.req.header("upgrade")?.toLowerCase() !== "websocket") {
@@ -312,6 +314,14 @@ app.get("/api/realtime/:slug", async (context) => {
   if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)) {
     return context.json({ error: "Invalid channel slug." }, 400);
   }
+  const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
+  const [channel] = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(eq(channels.slug, slug))
+    .limit(1);
+  if (!channel) return context.json({ error: "Channel not found." }, 404);
+
   const object = namespace.get(namespace.idFromName(slug));
   return object.fetch(context.req.raw);
 });
