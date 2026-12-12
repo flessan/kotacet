@@ -46,6 +46,14 @@ describe("createSubmissionSchema", () => {
     });
   });
 
+  it("labels Uguu-hosted direct media with its temporary provider", () => {
+    expect(classifySubmissionUrl("https://a.uguu.se/share-image.png")).toMatchObject({
+      ok: true,
+      mediaType: "image",
+      provider: "uguu",
+    });
+  });
+
   it("rejects unsupported and local media links", () => {
     expect(classifySubmissionUrl("https://example.com/watch-this")).toMatchObject({ ok: false });
     expect(classifySubmissionUrl("https://localhost/private.png")).toMatchObject({ ok: false });

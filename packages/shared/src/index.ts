@@ -94,12 +94,14 @@ export function classifySubmissionUrl(input?: string): SubmissionLinkClassificat
     return { ok: false, reason: "Local and IP-address links are not accepted." };
   }
 
+  const directProvider =
+    hostname === "uguu.se" || hostname.endsWith(".uguu.se") ? "uguu" : "direct";
   const extension = url.pathname.split(".").pop()?.toLowerCase() ?? "";
   if (imageExtensions.has(extension)) {
-    return { ok: true, mediaType: "image", provider: "direct" };
+    return { ok: true, mediaType: "image", provider: directProvider };
   }
   if (videoExtensions.has(extension)) {
-    return { ok: true, mediaType: "video", provider: "direct" };
+    return { ok: true, mediaType: "video", provider: directProvider };
   }
 
   for (const item of socialProviders) {

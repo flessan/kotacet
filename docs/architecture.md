@@ -76,7 +76,7 @@ PostgreSQL remains the durable source of truth. Realtime messages are notificati
 
 Kotacet stores channel configuration, account and membership references, messages, submitted URLs, moderation actions, and lifecycle timestamps. It does not store uploaded media binaries.
 
-The first temporary-upload adapter relays image/video files to Uguu. Uploads are disabled by default per channel, limited to 25 MiB, and use Uguu's published three-hour expiry. Uguu's active-file metadata includes the filename, file hash, and upload IP until expiry. Kotacet does not save a local or object-storage copy. The adapter has no provider-side delete operation, so the UI discloses the expiry and warns viewers not to upload confidential files.
+The first temporary-upload adapter relays image/video files to Uguu. Uploads are disabled by default per channel, limited to 25 MiB, and use Uguu's published three-hour expiry. Uguu's active-file metadata includes the filename, file hash, and upload IP until expiry. Because uploads are relayed, the provider sees the API server's outbound address rather than the viewer's original IP. Kotacet does not save a local or object-storage copy. The adapter has no provider-side delete operation, so the UI discloses the expiry and warns viewers not to upload confidential files.
 
 Provider adapters must declare their size, media, expiry, and deletion capabilities. If a provider has no delete API for a particular upload type, Kotacet must rely on its published expiry and say so in the UI.
 

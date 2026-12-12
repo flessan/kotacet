@@ -347,7 +347,7 @@ function SharePage({ slug }: { slug: string }) {
                       event.target.value = "";
                     }}
                   />
-                  <span className="share-help">Up to 25 MiB. Uguu hosts the file for 3 hours, then removes it. Uguu records the filename, file hash, and upload IP until expiry. Uploaded files are not stored by Kotacet.</span>
+                  <span className="share-help">Up to 25 MiB. Uguu hosts the file for 3 hours, then removes it. Uguu records the filename, file hash, and upload request IP (the Kotacet server's address) until expiry. Uploaded files are not stored by Kotacet.</span>
                   {uploadBusy && <span className="share-upload-progress">Uploading to temporary storage…</span>}
                 </label>
               )}

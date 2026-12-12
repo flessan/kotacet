@@ -439,7 +439,7 @@ app.post("/api/channels/:slug/uploads", async (context) => {
           submissionRateLimits.visitorHash,
           submissionRateLimits.windowStart,
         ],
-        set: { requestCount: sql\`\${submissionRateLimits.requestCount} + 1\` },
+        set: { requestCount: sql`${submissionRateLimits.requestCount} + 1` },
       })
       .returning({ requestCount: submissionRateLimits.requestCount });
 
