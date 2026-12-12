@@ -134,6 +134,18 @@ jobs:
           echo "$api_headers" | grep -qi '^referrer-policy: strict-origin-when-cross-origin'
           echo "Caddy security headers are present on the web app and API."
 
+      - name: Install Playwright Chromium
+        run: |
+          mkdir -p /tmp/kotacet-playwright
+          npm install --prefix /tmp/kotacet-playwright --no-save --no-package-lock playwright@1.66.0
+          node /tmp/kotacet-playwright/node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Run browser end-to-end lifecycle
+        env:
+          KOTACET_BASE_URL: http://127.0.0.1:8080
+          PLAYWRIGHT_PACKAGE_PATH: /tmp/kotacet-playwright/node_modules/playwright
+        run: node tests/e2e/stream-flow.cjs
+
       - name: Smoke test realtime WebSocket through Caddy
         run: |
           pnpm --filter @kotacet/api exec node --input-type=module -e '

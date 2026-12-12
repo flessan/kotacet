@@ -139,7 +139,7 @@ Security headers include a Content Security Policy, frame restrictions, MIME sni
 
 ## GitHub Actions
 
-The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including mocked temporary uploads, retention cleanup, and owner/moderator permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, builds the applications, and smoke-tests the Docker and WebSocket stack.
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including temporary uploads, smart moderation, invitation revocation and audit permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks and builds all workspaces, then uses Playwright Chromium to test sign-up, channel creation, viewer submission, realtime queue updates, overlay playback, and completion through the self-hosted Docker stack.
 
 ## Template status
 
