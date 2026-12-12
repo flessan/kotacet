@@ -250,6 +250,88 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     expect(cleanup.deletedSubmissions).toContain(created.submission.id);
   });
 
+
+  it("applies smart moderation rules and queues clean submissions automatically", async () => {
+    const settingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          moderationMode: "smart",
+          blockedTerms: ["spoiler"],
+          blockedDomains: ["blocked.example"],
+        }),
+      },
+    );
+    expect(settingsResponse.status).toBe(200);
+
+    const send = (ip: string, payload: { viewerName: string; message: string; url?: string }) =>
+      app.request(
+        "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-real-ip": ip },
+          body: JSON.stringify(payload),
+        },
+      );
+
+    const termResponse = await send("198.51.100.31", {
+      viewerName: "term-viewer",
+      message: "A SPOILER is ahead",
+    });
+    expect(termResponse.status).toBe(201);
+    expect(await termResponse.json()).toMatchObject({
+      submission: {
+        status: "pending_review",
+        moderationReason: "Smart moderation matched a blocked term: spoiler",
+      },
+    });
+
+    const domainResponse = await send("198.51.100.32", {
+      viewerName: "domain-viewer",
+      message: "Look at this image",
+      url: "https://cdn.blocked.example/image.jpg",
+    });
+    expect(domainResponse.status).toBe(201);
+    expect(await domainResponse.json()).toMatchObject({
+      submission: {
+        status: "pending_review",
+        moderationReason: "Smart moderation matched a blocked domain: blocked.example",
+      },
+    });
+
+    const cleanResponse = await send("198.51.100.33", {
+      viewerName: "clean-viewer",
+      message: "Hello, this is a clean message",
+    });
+    expect(cleanResponse.status).toBe(201);
+    expect(await cleanResponse.json()).toMatchObject({
+      submission: {
+        status: "queued",
+        moderationReason: null,
+      },
+    });
+
+    const queueResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      { headers: { cookie } },
+    );
+    const queue = await queueResponse.json() as {
+      items: Array<{ viewerName: string; status: string; moderationReason: string | null }>;
+    };
+    expect(queue.items).toContainEqual(expect.objectContaining({
+      viewerName: "term-viewer",
+      status: "pending_review",
+      moderationReason: "Smart moderation matched a blocked term: spoiler",
+    }));
+    expect(queue.items).toContainEqual(expect.objectContaining({
+      viewerName: "domain-viewer",
+      status: "pending_review",
+      moderationReason: "Smart moderation matched a blocked domain: blocked.example",
+    }));
+  });
+
   it("routes manual submissions through review and records moderator actions", async () => {
     const settingsResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/settings",

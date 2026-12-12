@@ -121,6 +121,64 @@ export const moderationActionSchema = z.enum(["approve", "reject", "start", "com
 export type ModerationAction = z.infer<typeof moderationActionSchema>;
 
 
+
+export const smartModerationRulesSchema = z.object({
+  blockedTerms: z.array(
+    z.string().trim().min(1).max(64).transform((value) => value.toLocaleLowerCase()),
+  ).max(50),
+  blockedDomains: z.array(
+    z.string().trim().toLowerCase().transform((value) => value.replace(/\.$/, ""))
+      .max(253)
+      .refine((value) => {
+        const labels = value.split(".");
+        return labels.length >= 2 && labels.every((label) =>
+          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
+        );
+      }, "Use a valid hostname without a scheme or path."),
+  ).max(50),
+}).strict();
+
+export type SmartModerationRules = z.infer<typeof smartModerationRulesSchema>;
+
+export type SmartModerationMatch =
+  | { type: "term"; value: string }
+  | { type: "domain"; value: string };
+
+function normalizeWords(value: string) {
+  return value.normalize("NFKC").toLocaleLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+}
+
+export function findSmartModerationMatch(
+  input: { message: string; url?: string },
+  rules: SmartModerationRules,
+): SmartModerationMatch | null {
+  const messageWords = " " + normalizeWords(input.message).join(" ") + " ";
+  for (const rawTerm of rules.blockedTerms) {
+    const termWords = normalizeWords(rawTerm);
+    if (termWords.length === 0) continue;
+    const needle = " " + termWords.join(" ") + " ";
+    if (messageWords.includes(needle)) {
+      return { type: "term", value: rawTerm.trim().toLocaleLowerCase() };
+    }
+  }
+
+  if (input.url) {
+    try {
+      const hostname = new URL(input.url).hostname.toLowerCase().replace(/\.$/, "");
+      for (const rawDomain of rules.blockedDomains) {
+        const domain = rawDomain.trim().toLowerCase().replace(/\.$/, "");
+        if (domain && (hostname === domain || hostname.endsWith("." + domain))) {
+          return { type: "domain", value: domain };
+        }
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 export const updateChannelSettingsSchema = z.object({
   moderationMode: moderationModeSchema.optional(),
   allowText: z.boolean().optional(),
@@ -128,6 +186,8 @@ export const updateChannelSettingsSchema = z.object({
   allowDirectVideos: z.boolean().optional(),
   allowSocialEmbeds: z.boolean().optional(),
   allowTemporaryUploads: z.boolean().optional(),
+  blockedTerms: smartModerationRulesSchema.shape.blockedTerms.optional(),
+  blockedDomains: smartModerationRulesSchema.shape.blockedDomains.optional(),
   maxQueueLength: z.number().int().min(1).max(100).optional(),
   maxMessageLength: z.number().int().min(1).max(500).optional(),
   submissionRetentionHours: z.number().int().min(1).max(720).optional(),

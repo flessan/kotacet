@@ -60,11 +60,14 @@ type Submission = {
   provider: string | null;
   mediaType: "text" | "image" | "video" | "social";
   status: "pending_review" | "queued" | "playing";
+  moderationReason: string | null;
   createdAt: string;
 };
 type QueueAction = "approve" | "reject" | "start" | "complete";
 type ChannelSettings = {
   moderationMode: "auto" | "manual" | "smart";
+  blockedTerms: string[];
+  blockedDomains: string[];
   maxQueueLength: number;
   maxMessageLength: number;
   allowText: boolean;
@@ -796,6 +799,8 @@ function WorkspaceApp() {
         allowDirectVideos,
         allowSocialEmbeds,
         allowTemporaryUploads,
+        blockedTerms,
+        blockedDomains,
         submissionRetentionHours,
       } = channelSettings;
       const result = await apiRequest<{ settings: ChannelSettings }>(
@@ -811,6 +816,8 @@ function WorkspaceApp() {
             allowDirectVideos,
             allowSocialEmbeds,
             allowTemporaryUploads,
+            blockedTerms,
+            blockedDomains,
             submissionRetentionHours,
           }),
         },
@@ -1176,6 +1183,9 @@ function WorkspaceApp() {
                             <span className={"submission-status " + item.status}>{item.status.replace("_", " ")}</span>
                             <time>{new Date(item.createdAt).toLocaleString()}</time>
                           </div>
+                          {item.moderationReason && (
+                            <div className="submission-flag"><ShieldCheck size={13} /> {item.moderationReason}</div>
+                          )}
                           {item.message && <p>{item.message}</p>}
                           {item.submittedUrl && (
                             <a className="submission-link" href={item.submittedUrl} target="_blank" rel="noopener noreferrer">
@@ -1245,10 +1255,53 @@ function WorkspaceApp() {
                         <label className={channelSettings.moderationMode === "smart" ? "settings-mode selected" : "settings-mode"}>
                           <input type="radio" name="moderationMode" value="smart" checked={channelSettings.moderationMode === "smart"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "smart")} />
                           <strong>Smart moderation</strong>
-                          <span>Currently uses manual review until configurable rules are implemented.</span>
+                          <span>Matched terms or domains go to review. Clean submissions enter the queue automatically.</span>
                         </label>
                       </div>
                     </section>
+
+
+                    {channelSettings.moderationMode === "smart" && (
+                      <section className="settings-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <strong>Smart moderation rules</strong>
+                            <span>One word, phrase, or hostname per line. Up to 50 entries each.</span>
+                          </div>
+                        </div>
+                        <div className="smart-rules-grid">
+                          <label className="settings-field smart-rule-field">
+                            <span>Blocked words and phrases</span>
+                            <textarea
+                              rows={5}
+                              value={channelSettings.blockedTerms.join("\n")}
+                              disabled={selectedChannel.role !== "owner"}
+                              placeholder={"spoiler\nbuy followers"}
+                              onChange={(event) => updateSettings(
+                                "blockedTerms",
+                                event.target.value.split(/[\r\n,]/).map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 50),
+                              )}
+                            />
+                            <small>Matches whole words and phrases, case-insensitively.</small>
+                          </label>
+                          <label className="settings-field smart-rule-field">
+                            <span>Blocked domains</span>
+                            <textarea
+                              rows={5}
+                              value={channelSettings.blockedDomains.join("\n")}
+                              disabled={selectedChannel.role !== "owner"}
+                              placeholder={"blocked.example\nspam.example"}
+                              onChange={(event) => updateSettings(
+                                "blockedDomains",
+                                event.target.value.split(/[\r\n,]/).map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 50),
+                              )}
+                            />
+                            <small>Matches the exact host and its subdomains. Enter hostnames only, without a URL scheme or path.</small>
+                          </label>
+                        </div>
+                        <p className="settings-note">This is a simple rule filter, not an AI classifier. Matched items remain hidden from playback until a moderator approves them.</p>
+                      </section>
+                    )}
 
                     <section className="settings-section">
                       <div className="settings-section-heading">

@@ -15,6 +15,13 @@
       "when": 1797086196069,
       "tag": "0001_temporary_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797087661947,
+      "tag": "0002_smart_moderation_rules",
+      "breakpoints": true
     }
   ]
 }

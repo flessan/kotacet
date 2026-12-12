@@ -3,6 +3,8 @@ import {
   classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
+  findSmartModerationMatch,
+  smartModerationRulesSchema,
   moderationActionSchema,
   moderationModeSchema,
   updateChannelSettingsSchema,
@@ -80,12 +82,73 @@ describe("createSubmissionSchema", () => {
   });
 });
 
+describe("smart moderation rules", () => {
+  const rules = {
+    blockedTerms: ["spoiler", "buy followers"],
+    blockedDomains: ["blocked.example", "bad.example"],
+  };
+
+  it("matches blocked words and phrases case-insensitively", () => {
+    expect(findSmartModerationMatch(
+      { message: "THIS CONTAINS a SPOILER ahead" },
+      rules,
+    )).toEqual({ type: "term", value: "spoiler" });
+
+    expect(findSmartModerationMatch(
+      { message: "Please BUY FOLLOWERS now" },
+      rules,
+    )).toEqual({ type: "term", value: "buy followers" });
+  });
+
+  it("does not match a blocked term inside another word", () => {
+    expect(findSmartModerationMatch(
+      { message: "The class is starting" },
+      { blockedTerms: ["ass"], blockedDomains: [] },
+    )).toBeNull();
+  });
+
+  it("matches exact blocked domains and subdomains", () => {
+    expect(findSmartModerationMatch(
+      { message: "See this", url: "https://cdn.blocked.example/image.png" },
+      rules,
+    )).toEqual({ type: "domain", value: "blocked.example" });
+    expect(findSmartModerationMatch(
+      { message: "", url: "https://blocked.example/path" },
+      rules,
+    )).toEqual({ type: "domain", value: "blocked.example" });
+    expect(findSmartModerationMatch(
+      { message: "", url: "https://notblocked.example/image.png" },
+      rules,
+    )).toBeNull();
+  });
+
+  it("validates rule lists and normalizes values", () => {
+    expect(smartModerationRulesSchema.parse({
+      blockedTerms: [" Spoiler "],
+      blockedDomains: ["Blocked.Example"],
+    })).toEqual({
+      blockedTerms: ["spoiler"],
+      blockedDomains: ["blocked.example"],
+    });
+    expect(smartModerationRulesSchema.safeParse({
+      blockedTerms: ["x".repeat(65)],
+      blockedDomains: ["https://bad.example/path"],
+    }).success).toBe(false);
+    expect(smartModerationRulesSchema.safeParse({
+      blockedTerms: Array.from({ length: 51 }, (_, i) => "term" + i),
+      blockedDomains: [],
+    }).success).toBe(false);
+  });
+});
+
 describe("updateChannelSettingsSchema", () => {
   it("accepts valid moderation and submission settings", () => {
     expect(updateChannelSettingsSchema.safeParse({
       moderationMode: "manual",
       allowText: false,
       allowTemporaryUploads: true,
+      blockedTerms: ["spoiler"],
+      blockedDomains: ["blocked.example"],
       maxQueueLength: 50,
       submissionRetentionHours: 72,
     }).success).toBe(true);

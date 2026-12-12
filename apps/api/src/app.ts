@@ -5,6 +5,7 @@ import {
   classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
+  findSmartModerationMatch,
   moderationActionSchema,
   updateChannelSettingsSchema,
 } from "@kotacet/shared";
@@ -499,6 +500,8 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        blockedTerms: channelSettings.blockedTerms,
+        blockedDomains: channelSettings.blockedDomains,
       })
       .from(channels)
       .innerJoin(channelSettings, eq(channelSettings.channelId, channels.id))
@@ -567,7 +570,19 @@ app.post("/api/channels/:slug/submissions", async (context) => {
       return context.json({ error: "This channel queue is full. Try again later." }, 429);
     }
 
-    const status = channel.moderationMode === "auto" ? "queued" : "pending_review";
+    const smartMatch = channel.moderationMode === "smart"
+      ? findSmartModerationMatch(
+          { message: parsed.data.message, url: parsed.data.url },
+          { blockedTerms: channel.blockedTerms, blockedDomains: channel.blockedDomains },
+        )
+      : null;
+    const status = channel.moderationMode === "auto" ||
+      (channel.moderationMode === "smart" && !smartMatch)
+      ? "queued"
+      : "pending_review";
+    const moderationReason = smartMatch
+      ? "Smart moderation matched a blocked " + smartMatch.type + ": " + smartMatch.value
+      : null;
     const [submission] = await db
       .insert(submissions)
       .values({
@@ -578,11 +593,16 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         provider: classification.provider,
         mediaType: classification.mediaType,
         status,
-        metadata: { moderationMode: channel.moderationMode },
+        moderationReason,
+        metadata: {
+          moderationMode: channel.moderationMode,
+          smartModerationMatch: smartMatch?.type ?? null,
+        },
       })
       .returning({
         id: submissions.id,
         status: submissions.status,
+        moderationReason: submissions.moderationReason,
         createdAt: submissions.createdAt,
       });
 
@@ -615,6 +635,7 @@ app.get("/api/channels/:slug/submissions", async (context) => {
         provider: submissions.provider,
         mediaType: submissions.mediaType,
         status: submissions.status,
+        moderationReason: submissions.moderationReason,
         createdAt: submissions.createdAt,
       })
       .from(submissions)
@@ -768,6 +789,8 @@ app.get("/api/channels/:slug/settings", async (context) => {
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
         allowTemporaryUploads: channelSettings.allowTemporaryUploads,
+        blockedTerms: channelSettings.blockedTerms,
+        blockedDomains: channelSettings.blockedDomains,
         submissionRetentionHours: channelSettings.submissionRetentionHours,
         updatedAt: channelSettings.updatedAt,
       })
@@ -811,6 +834,8 @@ app.patch("/api/channels/:slug/settings", async (context) => {
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
         allowTemporaryUploads: channelSettings.allowTemporaryUploads,
+        blockedTerms: channelSettings.blockedTerms,
+        blockedDomains: channelSettings.blockedDomains,
         submissionRetentionHours: channelSettings.submissionRetentionHours,
         updatedAt: channelSettings.updatedAt,
       });

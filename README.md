@@ -123,7 +123,7 @@ Open `http://localhost:8080`. The API applies committed Drizzle migrations befor
 
 Viewer submissions accept HTTPS links to direct images/videos and allowlisted social hosts. Kotacet does not fetch arbitrary URLs from the server or store media binaries. Per-client submissions are limited to five per minute per channel, and each channel has a configurable queue maximum.
 
-Channel settings are readable by channel members, but only owners can update moderation mode, accepted submission types, queue limits, message length, and retention hours. Smart moderation currently falls back to manual review until the rules engine is implemented.
+Channel settings are readable by channel members, but only owners can update moderation mode, blocked terms/domains, accepted submission types, queue limits, message length, and retention hours. Smart moderation currently falls back to manual review until the rules engine is implemented.
 
 Channel creation requires a unique slug and display name. The creator is added as the channel owner. Owners can create one-time moderator invitation links that expire after 48 hours and remove moderator memberships. Invitation links are bearer secrets: anyone holding one can claim it once, so share them privately.
 

@@ -35,12 +35,12 @@
 - [x] Add a supported social-host allowlist and direct media URL detection.
 - [x] Add per-IP and per-channel rate limits using short-lived HMAC visitor hashes.
 - [x] Enforce channel queue limits.
-- [ ] Add configurable blocked terms/domains and moderation rules.
+- [x] Add owner-configurable blocked words/phrases and domains for smart moderation.
 
 ## Phase 4: moderation and realtime
 
 - [x] Implement auto-approve as the default mode for valid viewer submissions.
-- [x] Route manual and smart moderation submissions to the review queue until rules are configured.
+- [x] Route manual submissions to review and apply configured smart moderation rules before auto-queueing.
 - [x] Add channel-scoped queue listing and approve/reject/start/complete actions.
 - [x] Record moderator actions with actor and status transitions.
 - [x] Add a public now-playing endpoint for the streamer overlay.
