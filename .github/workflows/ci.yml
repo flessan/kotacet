@@ -70,5 +70,15 @@ jobs:
       - name: Generate database migrations
         run: pnpm db:generate
 
+      - name: Upload generated database assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotacet-database-bootstrap
+          path: |
+            pnpm-lock.yaml
+            packages/database/migrations/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Build all applications
         run: pnpm build
