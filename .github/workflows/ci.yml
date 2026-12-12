@@ -59,7 +59,7 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       - name: Prepare PostgreSQL schema
-        run: pnpm db:push -- --force
+        run: pnpm db:push --force
 
       - name: Run unit and PostgreSQL integration tests
         run: pnpm test
