@@ -92,3 +92,20 @@ jobs:
       - name: Build all applications
         run: pnpm build
 
+      - name: Validate Docker Compose configuration
+        run: |
+          cat > .env.docker.ci <<'EOF'
+          POSTGRES_DB=kotacet
+          POSTGRES_USER=kotacet
+          POSTGRES_PASSWORD=0123456789abcdef0123456789abcdef
+          BETTER_AUTH_SECRET=abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+          KOTACET_PORT=8080
+          BETTER_AUTH_URL=http://localhost:8080
+          WEB_ORIGIN=http://localhost:8080
+          TRUSTED_ORIGINS=http://localhost:8080
+          EOF
+          docker compose --env-file .env.docker.ci config --quiet
+
+      - name: Build self-hosted Docker images
+        run: docker compose --env-file .env.docker.ci build --progress plain
+
