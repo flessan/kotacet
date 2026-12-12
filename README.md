@@ -77,12 +77,13 @@ Set these values in `.env`:
 - `WEB_ORIGIN`: frontend origin.
 - `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
 
-For local development, run PostgreSQL locally or use a Neon development database. Apply the generated Drizzle migrations before using authentication and channel endpoints:
+For local development, run PostgreSQL locally or use a Neon development database. A fresh development database can be synchronized directly from the schema:
 
 ```sh
-pnpm db:generate
-pnpm db:migrate
+pnpm db:push
 ```
+
+For a production database, generate and review versioned migrations, commit the generated `packages/database/migrations` files, then apply them with `pnpm db:migrate`. Avoid using schema push as a production upgrade strategy.
 
 The Node.js API entry point is available with `pnpm dev:api:node`; it loads the root `.env` file and uses the standard `pg` driver, so any compatible PostgreSQL server can be used. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars; the Worker defaults to Neon HTTP.
 

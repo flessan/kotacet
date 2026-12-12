@@ -39,3 +39,10 @@ export async function createDb(
   const client = neon(databaseUrl);
   return drizzleNeon({ client, schema });
 }
+
+
+export async function closeDbPools() {
+  const pools = [...postgresPools.values()];
+  postgresPools.clear();
+  await Promise.all(pools.map((pool) => pool.end()));
+}

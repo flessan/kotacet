@@ -18,7 +18,28 @@ jobs:
   verify:
     name: Verify workspace
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kotacet_test
+      DATABASE_DRIVER: node-postgres
+      BETTER_AUTH_SECRET: kotacet-ci-only-secret-should-never-be-used-in-production
+      BETTER_AUTH_URL: http://localhost:8787
+      WEB_ORIGIN: http://localhost:5173
+      APP_ENV: test
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kotacet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kotacet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -37,7 +58,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Run unit tests
+      - name: Prepare PostgreSQL schema
+        run: pnpm db:push -- --force
+
+      - name: Run unit and PostgreSQL integration tests
         run: pnpm test
 
       - name: Typecheck all workspaces

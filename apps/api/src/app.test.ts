@@ -1,0 +1,235 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { channelSettings } from "@kotacet/database/schema";
+import { app } from "./app";
+import { closeDbPools, createDb } from "./db";
+
+const databaseUrl = process.env.DATABASE_URL;
+const enabled = Boolean(databaseUrl);
+const origin = "http://localhost:5173";
+const nonce = randomUUID().replace(/-/g, "").slice(0, 10);
+
+function getCookieHeader(headers: Headers) {
+  const responseHeaders = headers as Headers & { getSetCookie?: () => string[] };
+  const cookies = responseHeaders.getSetCookie
+    ? responseHeaders.getSetCookie()
+    : [headers.get("set-cookie") ?? ""];
+  return cookies
+    .map((value) => value.split(";")[0])
+    .filter(Boolean)
+    .join("; ");
+}
+
+async function signUpAndGetCookie() {
+  const response = await app.request("http://localhost:8787/api/auth/sign-up/email", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin,
+    },
+    body: JSON.stringify({
+      name: "Kotacet CI",
+      email: "ci-" + nonce + "@example.test",
+      password: "kotacet-ci-password",
+    }),
+  });
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("Better Auth signup failed (" + response.status + "): " + JSON.stringify(body));
+  }
+
+  const cookie = getCookieHeader(response.headers);
+  if (!cookie) throw new Error("Better Auth signup did not return a session cookie.");
+  return cookie;
+}
+
+describe.skipIf(!enabled)("PostgreSQL API integration", () => {
+  let cookie = "";
+  let channelSlug = "";
+  let channelId = "";
+
+  beforeAll(async () => {
+    cookie = await signUpAndGetCookie();
+    channelSlug = "ci-" + nonce;
+  });
+
+  afterAll(async () => {
+    await closeDbPools();
+  });
+
+  it("creates a channel and exposes only public settings", async () => {
+    const response = await app.request("http://localhost:8787/api/channels", {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type": "application/json",
+        origin,
+      },
+      body: JSON.stringify({
+        slug: channelSlug,
+        displayName: "Kotacet CI Channel",
+      }),
+    });
+
+    expect(response.status).toBe(201);
+    const payload = await response.json() as {
+      channel: { id: string; slug: string; displayName: string };
+      role: string;
+    };
+    expect(payload.role).toBe("owner");
+    expect(payload.channel.slug).toBe(channelSlug);
+    channelId = payload.channel.id;
+
+    const publicResponse = await app.request("http://localhost:8787/api/channels/" + channelSlug);
+    expect(publicResponse.status).toBe(200);
+    const publicPayload = await publicResponse.json() as { channel: Record<string, unknown> };
+    expect(publicPayload.channel).toMatchObject({
+      slug: channelSlug,
+      displayName: "Kotacet CI Channel",
+      allowText: true,
+      moderationMode: undefined,
+    });
+  });
+
+  it("requires channel membership to view the moderation queue", async () => {
+    const response = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("accepts anonymous submissions and completes the queue lifecycle", async () => {
+    const submitResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "198.51.100.41",
+        },
+        body: JSON.stringify({ viewerName: "viewer", message: "Hello from CI" }),
+      },
+    );
+
+    expect(submitResponse.status).toBe(201);
+    const created = await submitResponse.json() as {
+      submission: { id: string; status: string };
+    };
+    expect(created.submission.status).toBe("queued");
+
+    const queueResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      { headers: { cookie } },
+    );
+    expect(queueResponse.status).toBe(200);
+    const queue = await queueResponse.json() as {
+      items: Array<{ id: string; viewerName: string; message: string; status: string }>;
+    };
+    expect(queue.items).toContainEqual(expect.objectContaining({
+      id: created.submission.id,
+      viewerName: "viewer",
+      message: "Hello from CI",
+      status: "queued",
+    }));
+
+    const startResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      },
+    );
+    expect(startResponse.status).toBe(200);
+    expect((await startResponse.json() as { submission: { status: string } }).submission.status).toBe("playing");
+
+    const completeResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "complete" }),
+      },
+    );
+    expect(completeResponse.status).toBe(200);
+    const completed = await completeResponse.json() as {
+      submission: { status: string; purgeAt: string | null };
+    };
+    expect(completed.submission.status).toBe("completed");
+    expect(completed.submission.purgeAt).toBeTruthy();
+  });
+
+  it("routes manual submissions through review and records moderator actions", async () => {
+    const db = await createDb(databaseUrl as string, "node-postgres");
+    await db.update(channelSettings)
+      .set({ moderationMode: "manual" })
+      .where(eq(channelSettings.channelId, channelId));
+
+    const submitResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "198.51.100.42",
+        },
+        body: JSON.stringify({ viewerName: "manual-viewer", message: "Review this first" }),
+      },
+    );
+    expect(submitResponse.status).toBe(201);
+    const created = await submitResponse.json() as {
+      submission: { id: string; status: string };
+    };
+    expect(created.submission.status).toBe("pending_review");
+
+    const approveResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "approve" }),
+      },
+    );
+    expect(approveResponse.status).toBe(200);
+    expect((await approveResponse.json() as { submission: { status: string } }).submission.status).toBe("queued");
+
+    const rejectResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "reject" }),
+      },
+    );
+    expect(rejectResponse.status).toBe(200);
+    const rejected = await rejectResponse.json() as {
+      submission: { status: string; purgeAt: string | null };
+    };
+    expect(rejected.submission.status).toBe("rejected");
+    expect(rejected.submission.purgeAt).toBeTruthy();
+  });
+
+  it("limits each visitor to five submissions per minute per channel", async () => {
+    const send = () => app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "198.51.100.99",
+        },
+        body: JSON.stringify({ viewerName: "spammer", message: "Test rate limit" }),
+      },
+    );
+
+    const responses = [];
+    for (let index = 0; index < 6; index += 1) {
+      responses.push(await send());
+    }
+
+    expect(responses.slice(0, 5).every((response) => response.status === 201)).toBe(true);
+    expect(responses[5].status).toBe(429);
+  });
+});

@@ -12,7 +12,8 @@
     "build": "pnpm --recursive --if-present build",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "db:generate": "pnpm --filter @kotacet/database db:generate",
-    "db:migrate": "pnpm --filter @kotacet/database db:migrate"
+    "db:migrate": "pnpm --filter @kotacet/database db:migrate",
+    "db:push": "pnpm --filter @kotacet/database db:push"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
