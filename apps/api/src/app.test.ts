@@ -300,12 +300,9 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       message: "Hello, this is a clean message",
     });
     expect(cleanResponse.status).toBe(201);
-    expect(await cleanResponse.json()).toMatchObject({
-      submission: {
-        status: "queued",
-        moderationReason: null,
-      },
-    });
+    const cleanPayload = await cleanResponse.json() as { submission: Record<string, unknown> };
+    expect(cleanPayload.submission.status).toBe("queued");
+    expect(cleanPayload.submission).not.toHaveProperty("moderationReason");
 
     const queueResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
