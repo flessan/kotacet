@@ -107,7 +107,7 @@ jobs:
           docker compose --env-file .env.docker.ci config --quiet
 
       - name: Start self-hosted Docker stack
-        run: docker compose --env-file .env.docker.ci up -d --build --progress plain
+        run: docker compose --env-file .env.docker.ci up -d --build
 
       - name: Smoke test self-hosted stack
         run: |
