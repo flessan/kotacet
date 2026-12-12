@@ -602,7 +602,6 @@ app.post("/api/channels/:slug/submissions", async (context) => {
       .returning({
         id: submissions.id,
         status: submissions.status,
-        moderationReason: submissions.moderationReason,
         createdAt: submissions.createdAt,
       });
 

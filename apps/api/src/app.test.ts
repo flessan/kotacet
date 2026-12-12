@@ -281,12 +281,9 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       message: "A SPOILER is ahead",
     });
     expect(termResponse.status).toBe(201);
-    expect(await termResponse.json()).toMatchObject({
-      submission: {
-        status: "pending_review",
-        moderationReason: "Smart moderation matched a blocked term: spoiler",
-      },
-    });
+    const termPayload = await termResponse.json() as { submission: Record<string, unknown> };
+    expect(termPayload.submission.status).toBe("pending_review");
+    expect(termPayload.submission).not.toHaveProperty("moderationReason");
 
     const domainResponse = await send("198.51.100.32", {
       viewerName: "domain-viewer",
@@ -294,12 +291,9 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       url: "https://cdn.blocked.example/image.jpg",
     });
     expect(domainResponse.status).toBe(201);
-    expect(await domainResponse.json()).toMatchObject({
-      submission: {
-        status: "pending_review",
-        moderationReason: "Smart moderation matched a blocked domain: blocked.example",
-      },
-    });
+    const domainPayload = await domainResponse.json() as { submission: Record<string, unknown> };
+    expect(domainPayload.submission.status).toBe("pending_review");
+    expect(domainPayload.submission).not.toHaveProperty("moderationReason");
 
     const cleanResponse = await send("198.51.100.33", {
       viewerName: "clean-viewer",

@@ -127,8 +127,8 @@ export const smartModerationRulesSchema = z.object({
     z.string().trim().min(1).max(64).transform((value) => value.toLocaleLowerCase()),
   ).max(50),
   blockedDomains: z.array(
-    z.string().trim().toLowerCase().transform((value) => value.replace(/\.$/, ""))
-      .max(253)
+    z.string().trim().max(253).toLowerCase()
+      .transform((value) => value.replace(/\.$/, ""))
       .refine((value) => {
         const labels = value.split(".");
         return labels.length >= 2 && labels.every((label) =>
