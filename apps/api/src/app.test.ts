@@ -19,7 +19,7 @@ function getCookieHeader(headers: Headers) {
     .join("; ");
 }
 
-async function signUpAndGetCookie() {
+async function signUpAndGetCookie(account = "owner") {
   const response = await app.request("http://localhost:8787/api/auth/sign-up/email", {
     method: "POST",
     headers: {
@@ -27,8 +27,8 @@ async function signUpAndGetCookie() {
       origin,
     },
     body: JSON.stringify({
-      name: "Kotacet CI",
-      email: "ci-" + nonce + "@example.test",
+      name: "Kotacet CI " + account,
+      email: "ci-" + account + "-" + nonce + "@example.test",
       password: "kotacet-ci-password",
     }),
   });
@@ -225,6 +225,83 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     };
     expect(rejected.submission.status).toBe("rejected");
     expect(rejected.submission.purgeAt).toBeTruthy();
+  });
+
+
+  it("lets moderators manage the queue but not owner settings", async () => {
+    const moderatorCookie = await signUpAndGetCookie("moderator");
+
+    const invitationResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations",
+      { method: "POST", headers: { cookie, origin } },
+    );
+    expect(invitationResponse.status).toBe(201);
+    const invitation = await invitationResponse.json() as { invitationUrl: string };
+    const token = new URL(invitation.invitationUrl).searchParams.get("invite");
+    expect(token).toMatch(/^[a-f0-9]{64}$/i);
+
+    const acceptResponse = await app.request(
+      "http://localhost:8787/api/invitations/accept",
+      {
+        method: "POST",
+        headers: {
+          cookie: moderatorCookie,
+          origin,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ token }),
+      },
+    );
+    expect(acceptResponse.status).toBe(200);
+
+    const getSettingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      { headers: { cookie: moderatorCookie } },
+    );
+    expect(getSettingsResponse.status).toBe(200);
+    expect((await getSettingsResponse.json() as { canEdit: boolean }).canEdit).toBe(false);
+
+    const patchSettingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie: moderatorCookie, "content-type": "application/json" },
+        body: JSON.stringify({ maxQueueLength: 100 }),
+      },
+    );
+    expect(patchSettingsResponse.status).toBe(403);
+
+    const submitResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "198.51.100.52",
+        },
+        body: JSON.stringify({ viewerName: "moderator-test", message: "Please review me" }),
+      },
+    );
+    expect(submitResponse.status).toBe(201);
+    const created = await submitResponse.json() as { submission: { id: string; status: string } };
+    expect(created.submission.status).toBe("pending_review");
+
+    const queueResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      { headers: { cookie: moderatorCookie } },
+    );
+    expect(queueResponse.status).toBe(200);
+
+    const approveResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie: moderatorCookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "approve" }),
+      },
+    );
+    expect(approveResponse.status).toBe(200);
+    expect((await approveResponse.json() as { submission: { status: string } }).submission.status).toBe("queued");
   });
 
   it("limits each visitor to five submissions per minute per channel", async () => {

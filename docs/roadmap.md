@@ -7,6 +7,8 @@
 - [x] Add reusable Hono API entry points for Workers and Node.js.
 - [x] Add shared validation types and initial PostgreSQL schema.
 - [x] Add GitHub Actions CI workflow.
+- [x] Commit pnpm lockfile and initial PostgreSQL migration.
+- [x] Test committed migrations on an empty PostgreSQL database and fail on schema drift.
 - [ ] Add linting and broader integration tests.
 
 ## Phase 2: identity and channels
@@ -45,7 +47,7 @@
 - [ ] Add Cloudflare Durable Object realtime adapter.
 - [ ] Add Node.js WebSocket adapter for self-hosting.
 - [x] Add moderator queue controls.
-- [ ] Add moderation action and permission integration tests.
+- [x] Add moderation action and owner/moderator permission integration tests.
 
 ## Phase 5: media and playback
 
@@ -53,11 +55,12 @@
 - [ ] Add official embeds for supported social platforms.
 - [ ] Add media-provider adapters for temporary file hosting.
 - [x] Add browser playback surface for selected items and browser TTS for text.
-- [ ] Build the separate overlay page.
+- [x] Build the separate browser overlay page.
 
 ## Phase 6: retention and hardening
 
-- [ ] Purge completed and rejected submissions.
+- [x] Set purge deadlines for completed and rejected submissions.
+- [ ] Run scheduled deletion of expired submission records.
 - [ ] Use third-party delete APIs only when available.
 - [ ] Document third-party file expiry and deletion guarantees.
 - [ ] Add abuse controls, CSP, iframe restrictions, and audit events.
@@ -66,7 +69,7 @@
 ## Phase 7: self-hosted release
 
 - [ ] Add Docker Compose and production Dockerfiles.
-- [ ] Support standard PostgreSQL without Neon-specific services.
-- [ ] Add environment validation and migration commands.
+- [x] Support standard PostgreSQL without Neon-specific services.
+- [x] Add environment validation and migration commands.
 - [ ] Write a backup, upgrade, and uninstall guide.
 - [ ] Verify clean template creation from GitHub's use-template flow.

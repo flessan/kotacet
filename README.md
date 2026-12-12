@@ -15,7 +15,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 - **URL-first media:** Kotacet does not store viewer media files. Viewers submit direct media URLs or supported social URLs. Optional temporary-hosting providers may be used for local files.
 - **Streamer control:** auto-approve is the default, with manual and smart moderation modes.
 - **Moderator support:** moderators can manage submissions without owner-level access.
-- **Short-lived data:** completed and rejected submissions are purged from Kotacet's database according to the channel retention policy.
+- **Retention-aware data:** completed and rejected submissions receive a purge deadline based on the channel policy. Scheduled deletion is not enabled yet.
 - **Portable deployment:** the same product should run on Cloudflare and on a self-hosted Node.js + PostgreSQL stack.
 
 ## Planned pages
@@ -117,17 +117,17 @@ Channel creation requires a unique slug and display name. The creator is added a
 
 Kotacet stores submission metadata and URLs, not media binaries. Temporary file hosting is an optional provider integration and must be explicit to the viewer. A provider's expiry or delete API is outside Kotacet's control; the app must report provider guarantees accurately.
 
-A completed submission can be removed from the active database immediately, but database backups, provider retention, browser caches, and third-party embeds may have separate retention behavior. Do not describe those as instantly erased.
+When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. The scheduled cleanup worker is not implemented yet, so those rows remain in PostgreSQL until cleanup is added. After deletion is implemented, database backups, provider retention, browser caches, and third-party embeds may still have separate retention behavior. Do not describe those as instantly erased.
 
 Only allowlisted social providers should be embedded. Do not fetch arbitrary viewer URLs from the API server. Direct media playback should happen in the viewer's browser, with URL validation and restrictive content policies.
 
 ## GitHub Actions
 
-The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs dependencies, runs unit tests, typechecks each workspace, generates Drizzle migrations, and builds the applications.
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests, applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, and builds the applications.
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. The current repository is a foundation scaffold, not a production-ready streaming service. Wait for the self-hosted setup, migration, auth, media, queue, and cleanup paths to be verified before using it as a production template.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, and the initial migration are in place. Docker-based setup, scheduled retention cleanup, realtime transport, temporary uploads, full social embeds, production deployment, and a clean use-template rehearsal are still pending. Do not treat the current repository as production-ready yet.
 
 ## License
 
