@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/coverage
+.wrangler
+**/.wrangler
+.env
+.env.*
+!.env.example
+!.env.docker.example
+*.log
+.DS_Store

@@ -61,7 +61,7 @@
 ## Phase 6: retention and hardening
 
 - [x] Set purge deadlines for completed and rejected submissions.
-- [ ] Run scheduled deletion of expired submission records.
+- [x] Run scheduled deletion of expired submission records.
 - [ ] Use third-party delete APIs only when available.
 - [ ] Document third-party file expiry and deletion guarantees.
 - [ ] Add abuse controls, CSP, iframe restrictions, and audit events.
@@ -69,8 +69,8 @@
 
 ## Phase 7: self-hosted release
 
-- [ ] Add Docker Compose and production Dockerfiles.
+- [x] Add Docker Compose and production Dockerfiles.
 - [x] Support standard PostgreSQL without Neon-specific services.
 - [x] Add environment validation and migration commands.
-- [ ] Write a backup, upgrade, and uninstall guide.
+- [x] Write a backup, upgrade, and uninstall guide.
 - [ ] Verify clean template creation from GitHub's use-template flow.

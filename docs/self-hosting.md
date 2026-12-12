@@ -1,0 +1,100 @@
+# Self-hosting with Docker Compose
+
+This setup runs Kotacet on one machine with Docker Compose, Caddy, Node.js, and PostgreSQL. It does not require a Cloudflare or Neon account.
+
+## Requirements
+
+- Docker Engine with the Compose plugin.
+- A machine with enough disk space for the PostgreSQL volume and container images.
+- A domain and HTTPS reverse proxy if the instance will be exposed to the public internet.
+
+## 1. Configure secrets
+
+From the repository root:
+
+```sh
+cp .env.docker.example .env.docker
+openssl rand -hex 32
+```
+
+Generate two different random values. Put one in `POSTGRES_PASSWORD` and the other in `BETTER_AUTH_SECRET` inside `.env.docker`. Keep the PostgreSQL password hexadecimal (the suggested command does this) so it can safely be used in the Compose connection URL. Do not commit `.env.docker`.
+
+For a local instance, the default origin is `http://localhost:8080`. For a public deployment, set `BETTER_AUTH_URL`, `WEB_ORIGIN`, and `TRUSTED_ORIGINS` to the public HTTPS origin that will serve both the web app and `/api`. Configure your external reverse proxy or DNS to forward traffic to the Compose web port.
+
+## 2. Start Kotacet
+
+```sh
+docker compose --env-file .env.docker up -d --build
+docker compose --env-file .env.docker ps
+```
+
+Open `http://localhost:8080` (or the hostname and port you configured). Caddy serves the Vite build and proxies `/api/*` to the private Hono API container. PostgreSQL is not published to the host network.
+
+The API container waits for PostgreSQL health, applies the committed Drizzle migrations, and then starts the Node.js API. It does not run `db:push` against an existing database.
+
+Check logs:
+
+```sh
+docker compose --env-file .env.docker logs -f api web
+```
+
+## 3. Upgrade
+
+Back up the database before upgrading. Then update the source checkout and rebuild:
+
+```sh
+git pull --ff-only
+docker compose --env-file .env.docker up -d --build
+```
+
+The API applies any newly committed Drizzle migrations before it starts. Read release notes and migration changes before upgrading a production instance.
+
+## 4. Back up and restore
+
+Create a logical database backup:
+
+```sh
+docker compose --env-file .env.docker exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > kotacet-backup.sql
+```
+
+Restore into an existing, empty database:
+
+```sh
+cat kotacet-backup.sql | docker compose --env-file .env.docker exec -T postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+```
+
+Store backups somewhere separate from the machine running Kotacet. Test restores periodically; a backup that has never been restored is not a verified recovery plan.
+
+## 5. Schedule retention cleanup
+
+The Node.js image includes the cleanup command. Add this to the host's crontab, replacing the path with the absolute repository path:
+
+```cron
+*/15 * * * * cd /opt/kotacet && docker compose --env-file .env.docker exec -T api pnpm cleanup
+```
+
+The command removes completed/rejected submissions whose channel retention deadline has passed, expired moderator invitations, and rate-limit buckets older than 24 hours. Deletion from PostgreSQL does not instantly remove old copies from backups or external services.
+
+## 6. Stop and remove
+
+Stop containers but preserve the database volume:
+
+```sh
+docker compose --env-file .env.docker down
+```
+
+To permanently remove the database volume as well:
+
+```sh
+docker compose --env-file .env.docker down -v
+```
+
+**Warning:** `down -v` permanently deletes the PostgreSQL data volume. Export a backup first if any data matters.
+
+## Notes
+
+- The Compose stack is a single-instance deployment. It does not yet provide horizontal scaling or WebSocket realtime.
+- The browser overlay currently polls the API; realtime transport is still planned.
+- Media binaries are not stored by Kotacet. Direct media playback depends on the viewer's browser and the media host's availability.
+- Use HTTPS for any publicly reachable deployment. Configure trusted origins to match the exact public origin.
+- The included Caddy container serves HTTP internally. Put it behind a TLS-capable reverse proxy, or adapt the Caddy configuration for your domain and certificate setup.

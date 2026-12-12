@@ -15,17 +15,18 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 - **URL-first media:** Kotacet does not store viewer media files. Viewers submit direct media URLs or supported social URLs. Optional temporary-hosting providers may be used for local files.
 - **Streamer control:** auto-approve is the default, with manual and smart moderation modes.
 - **Moderator support:** moderators can manage submissions without owner-level access.
-- **Retention-aware data:** completed and rejected submissions receive a purge deadline based on the channel policy. Scheduled deletion is not enabled yet.
+- **Retention-aware data:** completed and rejected submissions are removed after their configured retention period by scheduled cleanup.
 - **Portable deployment:** the same product should run on Cloudflare and on a self-hosted Node.js + PostgreSQL stack.
 
-## Planned pages
+## Web surfaces
 
 | Route | Purpose |
 | --- | --- |
+| `/` | Sign-in, channel workspace, moderator team, and queue/settings tabs |
 | `/share/:channel` | Public viewer submission page |
-| `/studio/:channel` | Streamer settings and queue overview |
-| `/moderate/:channel` | Moderator queue and actions |
-| `/overlay/:channel` | Minimal browser playback window |
+| `/overlay/:channel` | Separate browser playback window |
+
+Moderators use the same workspace with channel-scoped queue permissions; they do not get owner settings.
 
 The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. The `/overlay/:channel` page reads the current playing item, supports direct images/videos, YouTube/Twitch embeds where valid, and browser speech for text submissions. Temporary upload providers and realtime transport are still pending.
 
@@ -73,7 +74,6 @@ Set these values in `.env`:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `DATABASE_DRIVER`: optional. The Node server defaults to `node-postgres`; Cloudflare Workers default to `neon-http`.
 - `BETTER_AUTH_SECRET`: at least 32 random characters. Keep it private.
-- `DATABASE_DRIVER`: optional. Use `node-postgres` on self-hosted Node or `neon-http` when running cleanup against Neon.
 - `BETTER_AUTH_URL`: canonical API/auth origin.
 - `WEB_ORIGIN`: frontend origin.
 - `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
@@ -87,6 +87,18 @@ pnpm db:push
 For a production database, generate and review versioned migrations, commit the generated `packages/database/migrations` files, then apply them with `pnpm db:migrate`. Avoid using schema push as a production upgrade strategy. To remove records whose retention deadline has passed, run `pnpm cleanup`; schedule it every 15 minutes on self-hosted installations.
 
 The Node.js API entry point is available with `pnpm dev:api:node`; it loads the root `.env` file and uses the standard `pg` driver, so any compatible PostgreSQL server can be used. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars; the Worker defaults to Neon HTTP.
+
+## Self-hosting
+
+A Docker Compose deployment is provided for a single-server instance with PostgreSQL, the Node.js API, and Caddy serving the web app and proxying `/api`.
+
+Start from a copy of `.env.docker.example`, put two different generated secrets in `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET`, then run:
+
+```sh
+docker compose --env-file .env.docker up -d --build
+```
+
+Open `http://localhost:8080`. The API applies committed Drizzle migrations before starting. See [docs/self-hosting.md](docs/self-hosting.md) for public-domain configuration, upgrades, backups, restoration, scheduled cleanup, and uninstall steps.
 
 ## API endpoints currently available
 
@@ -124,11 +136,11 @@ Only allowlisted social providers should be embedded. Do not fetch arbitrary vie
 
 ## GitHub Actions
 
-The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests, applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, and builds the applications.
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including retention cleanup and owner/moderator permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, and builds the applications.
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, and the initial migration are in place. Docker-based setup, scheduled retention cleanup, realtime transport, temporary uploads, full social embeds, production deployment, and a clean use-template rehearsal are still pending. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, and a first Docker Compose deployment are in place. Realtime transport, temporary file uploads, complete social embeds, configurable abuse rules, browser-based end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 
