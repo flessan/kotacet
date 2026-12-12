@@ -1,6 +1,7 @@
 import { app } from "./app";
 import { cleanupExpiredData } from "./cleanup";
 import type { DatabaseDriver } from "./db";
+export { ChannelRealtimeObject } from "./realtime-do";
 
 type WorkerEnvironment = {
   DATABASE_URL?: string;

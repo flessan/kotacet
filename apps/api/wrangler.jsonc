@@ -9,5 +9,19 @@
   },
   "triggers": {
     "crons": ["*/15 * * * *"]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REALTIME",
+        "class_name": "ChannelRealtimeObject"
+      }
+    ]
+  },
+  "exports": {
+    "ChannelRealtimeObject": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
   }
 }

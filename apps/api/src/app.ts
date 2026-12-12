@@ -20,8 +20,9 @@ import {
 import { user } from "@kotacet/database/auth-schema";
 import { createAuth, type AuthEnvironment } from "./auth";
 import { createDb } from "./db";
+import { publishChannelEvent, type RealtimeBindings } from "./realtime";
 
-type RuntimeBindings = {
+type RuntimeBindings = RealtimeBindings & {
   DATABASE_URL?: string;
   DATABASE_DRIVER?: "neon-http" | "node-postgres";
   BETTER_AUTH_SECRET?: string;
@@ -301,6 +302,20 @@ app.get("/api/channels/:slug", async (context) => {
 });
 
 
+app.get("/api/realtime/:slug", async (context) => {
+  const namespace = context.env?.REALTIME;
+  if (!namespace) return context.json({ error: "Realtime is unavailable on this runtime." }, 503);
+  if (context.req.header("upgrade")?.toLowerCase() !== "websocket") {
+    return context.json({ error: "A WebSocket upgrade is required." }, 426);
+  }
+  const slug = context.req.param("slug").toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)) {
+    return context.json({ error: "Invalid channel slug." }, 400);
+  }
+  const object = namespace.get(namespace.idFromName(slug));
+  return object.fetch(context.req.raw);
+});
+
 app.get("/api/channels/:slug/now-playing", async (context) => {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return unavailable(context);
@@ -467,6 +482,7 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         createdAt: submissions.createdAt,
       });
 
+    await publishChannelEvent(context.env, slug, "queue.updated");
     return context.json({
       submission,
       message: status === "queued"
@@ -614,6 +630,7 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
       action,
       details: { from: current.status, to: updated.status },
     });
+    await publishChannelEvent(context.env, access.channel.slug, "queue.updated");
 
     return context.json({ submission: updated });
   } catch (error) {
@@ -692,6 +709,7 @@ app.patch("/api/channels/:slug/settings", async (context) => {
         updatedAt: channelSettings.updatedAt,
       });
 
+    await publishChannelEvent(context.env, access.channel.slug, "settings.updated");
     return context.json({ settings });
   } catch (error) {
     console.error("Could not update channel settings:", error);
