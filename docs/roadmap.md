@@ -37,11 +37,14 @@
 
 ## Phase 4: moderation and realtime
 
-- [ ] Implement auto-approve as the default mode.
-- [ ] Implement manual and smart moderation modes.
+- [x] Implement auto-approve as the default mode for valid viewer submissions.
+- [x] Route manual and smart moderation submissions to the review queue until rules are configured.
+- [x] Add channel-scoped queue listing and approve/reject/start/complete actions.
+- [x] Record moderator actions with actor and status transitions.
 - [ ] Add Cloudflare Durable Object realtime adapter.
 - [ ] Add Node.js WebSocket adapter for self-hosting.
-- [ ] Add moderator queue controls and permission tests.
+- [x] Add moderator queue controls.
+- [ ] Add moderation action and permission integration tests.
 
 ## Phase 5: media and playback
 

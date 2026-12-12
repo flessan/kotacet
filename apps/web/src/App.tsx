@@ -49,6 +49,17 @@ type Member = {
   role: ChannelRole;
   joinedAt: string;
 };
+type Submission = {
+  id: string;
+  viewerName: string;
+  message: string;
+  submittedUrl: string | null;
+  provider: string | null;
+  mediaType: "text" | "image" | "video" | "social";
+  status: "pending_review" | "queued" | "playing";
+  createdAt: string;
+};
+type QueueAction = "approve" | "reject" | "start" | "complete";
 type ApiError = { error?: string };
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -307,12 +318,16 @@ function WorkspaceApp() {
   const [channelError, setChannelError] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [queueItems, setQueueItems] = useState<Submission[]>([]);
+  const [loadingQueue, setLoadingQueue] = useState(false);
+  const [queueError, setQueueError] = useState("");
+  const [queueActionId, setQueueActionId] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteExpiry, setInviteExpiry] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [acceptingInvite, setAcceptingInvite] = useState(false);
   const [inviteNotice, setInviteNotice] = useState("");
-  const [activeTab, setActiveTab] = useState<"overview" | "team">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "queue" | "team">("overview");
   const [copyState, setCopyState] = useState(false);
 
   const inviteToken = useMemo(
@@ -358,9 +373,48 @@ function WorkspaceApp() {
     if (currentUser) void refreshChannels();
   }, [currentUser?.id]);
 
+  async function refreshQueue(slug: string) {
+    setLoadingQueue(true);
+    setQueueError("");
+    try {
+      const result = await apiRequest<{ items: Submission[] }>(
+        `/api/channels/${encodeURIComponent(slug)}/submissions`,
+      );
+      setQueueItems(result.items);
+    } catch (cause) {
+      setQueueError(cause instanceof Error ? cause.message : "Could not load the queue.");
+      setQueueItems([]);
+    } finally {
+      setLoadingQueue(false);
+    }
+  }
+
   useEffect(() => {
-    if (selectedSlug && currentUser) void refreshMembers(selectedSlug);
+    if (selectedSlug && currentUser) {
+      void refreshMembers(selectedSlug);
+      void refreshQueue(selectedSlug);
+    } else {
+      setQueueItems([]);
+    }
   }, [selectedSlug, currentUser?.id]);
+
+  async function runQueueAction(item: Submission, action: QueueAction) {
+    if (!selectedChannel) return;
+    setQueueActionId(item.id);
+    setQueueError("");
+    try {
+      await apiRequest(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/submissions/${encodeURIComponent(item.id)}`,
+        { method: "PATCH", body: JSON.stringify({ action }) },
+      );
+      await refreshQueue(selectedChannel.slug);
+    } catch (cause) {
+      setQueueError(cause instanceof Error ? cause.message : "Could not update this submission.");
+      await refreshQueue(selectedChannel.slug);
+    } finally {
+      setQueueActionId("");
+    }
+  }
 
   async function createChannel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -462,6 +516,7 @@ function WorkspaceApp() {
         </a>
         <nav className="main-nav" aria-label="Workspace navigation">
           <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
+          <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button">Queue</button>
           <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
         </nav>
         <div className="topbar-right">
@@ -566,7 +621,7 @@ function WorkspaceApp() {
                   <article className="feature-card"><div className="feature-icon yellow"><Headphones size={18} /></div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></article>
                 </div>
               </>
-            ) : (
+            ) : activeTab === "team" ? (
               <article className="panel team-panel">
                 <div className="panel-heading">
                   <div><div className="eyebrow">CHANNEL ACCESS</div><h3>People in {selectedChannel.displayName}</h3></div>
@@ -600,6 +655,71 @@ function WorkspaceApp() {
                 </div>
                 <div className="team-footnote"><ShieldCheck size={15} /> Invitation links are bearer secrets. Share them only with people you trust.</div>
               </article>
+            ) : (
+
+              <article className="panel queue-panel">
+                <div className="panel-heading">
+                  <div><div className="eyebrow">SUBMISSION MODERATION</div><h3>Queue for {selectedChannel.displayName}</h3></div>
+                  <button className="quiet-button" type="button" onClick={() => void refreshQueue(selectedChannel.slug)} disabled={loadingQueue}>
+                    {loadingQueue ? "Refreshing…" : "Refresh"}
+                  </button>
+                </div>
+                <div className="queue-summary">
+                  <span><strong>{queueItems.length}</strong> active items</span>
+                  <span>Oldest first · Max 100 shown</span>
+                </div>
+                {queueError && <div className="form-error page-error" role="alert">{queueError}</div>}
+                {loadingQueue && queueItems.length === 0 ? (
+                  <div className="muted-empty">Loading submissions…</div>
+                ) : queueItems.length === 0 ? (
+                  <div className="queue-empty">
+                    <div className="no-channel-icon"><Radio size={23} /></div>
+                    <strong>The queue is clear</strong>
+                    <span>New viewer messages and media links will appear here.</span>
+                  </div>
+                ) : (
+                  <div className="submission-list">
+                    {queueItems.map((item) => (
+                      <article className="submission-card" key={item.id}>
+                        <div className="submission-main">
+                          <div className="submission-meta">
+                            <strong>{item.viewerName}</strong>
+                            <span className={"submission-status " + item.status}>{item.status.replace("_", " ")}</span>
+                            <time>{new Date(item.createdAt).toLocaleString()}</time>
+                          </div>
+                          {item.message && <p>{item.message}</p>}
+                          {item.submittedUrl && (
+                            <a className="submission-link" href={item.submittedUrl} target="_blank" rel="noopener noreferrer">
+                              <Link2 size={14} />
+                              <span>{item.submittedUrl}</span>
+                            </a>
+                          )}
+                          <span className="submission-kind">{item.mediaType}{item.provider ? " · " + item.provider : ""}</span>
+                        </div>
+                        <div className="submission-actions">
+                          {item.status === "pending_review" && (
+                            <>
+                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "approve")} disabled={queueActionId === item.id}>Approve</button>
+                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>Reject</button>
+                            </>
+                          )}
+                          {item.status === "queued" && (
+                            <>
+                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "start")} disabled={queueActionId === item.id}>Set playing</button>
+                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>Reject</button>
+                            </>
+                          )}
+                          {item.status === "playing" && (
+                            <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "complete")} disabled={queueActionId === item.id}>Mark done</button>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+                <div className="team-footnote"><ShieldCheck size={15} /> Queue actions are recorded. Playback and the separate overlay are being built next.</div>
+              </article>
+
             )}
           </section>
         </section>

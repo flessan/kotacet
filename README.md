@@ -27,7 +27,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 | `/moderate/:channel` | Moderator queue and actions |
 | `/overlay/:channel` | Minimal browser playback window |
 
-The current studio includes email/password authentication, channel creation, member listing, and one-time moderator invitation links. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. Moderator queue actions, playback, temporary upload providers, and cleanup are still pending.
+The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. Browser playback, the separate overlay, temporary upload providers, and scheduled cleanup are still pending.
 
 ## Stack
 
@@ -96,6 +96,8 @@ The Node.js API entry point is available with `pnpm dev:api:node`; it loads the 
 | POST | `/api/channels` | Signed-in user |
 | GET | `/api/channels/:slug` | Public channel metadata |
 | POST | `/api/channels/:slug/submissions` | Anonymous viewer submission |
+| GET | `/api/channels/:slug/submissions` | Channel owner/moderator queue |
+| PATCH | `/api/channels/:slug/submissions/:submissionId` | Channel owner/moderator action |
 | GET | `/api/channels/:slug/members` | Channel owner/moderator |
 | POST | `/api/channels/:slug/invitations` | Channel owner |
 | POST | `/api/invitations/accept` | Signed-in invitee |
