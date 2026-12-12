@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "./app";
 import { cleanupExpiredData } from "./cleanup";
 import { closeDbPools } from "./db";
+import { subscribeNodeChannel } from "./realtime";
 
 const databaseUrl = process.env.DATABASE_URL;
 const enabled = Boolean(databaseUrl);
@@ -100,6 +101,8 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
   });
 
   it("accepts anonymous submissions and completes the queue lifecycle", async () => {
+    const realtimeEvents: string[] = [];
+    const unsubscribe = subscribeNodeChannel(channelSlug, (event) => realtimeEvents.push(event.type));
     const submitResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
       {
@@ -117,6 +120,8 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       submission: { id: string; status: string };
     };
     expect(created.submission.status).toBe("queued");
+    expect(realtimeEvents).toContain("queue.updated");
+    unsubscribe();
 
     const queueResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/submissions",

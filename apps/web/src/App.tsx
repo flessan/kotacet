@@ -379,6 +379,61 @@ function getSocialEmbedUrl(item: OverlayItem) {
   return null;
 }
 
+
+function connectChannelRealtime(
+  slug: string,
+  onEvent: (event: { type: string }) => void,
+) {
+  let active = true;
+  let socket: WebSocket | null = null;
+  let reconnectTimer: number | undefined;
+  let reconnectDelay = 1000;
+
+  function connect() {
+    if (!active) return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const url = protocol + "//" + window.location.host + "/api/realtime/" + encodeURIComponent(slug);
+
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      scheduleReconnect();
+      return;
+    }
+
+    socket.addEventListener("open", () => { reconnectDelay = 1000; });
+    socket.addEventListener("message", (message) => {
+      try {
+        const event = JSON.parse(String(message.data)) as { type?: unknown };
+        if (event.type === "connected" || event.type === "queue.updated" || event.type === "settings.updated") {
+          onEvent({ type: String(event.type) });
+        }
+      } catch {
+        // Ignore malformed messages without dropping the subscription.
+      }
+    });
+    socket.addEventListener("close", scheduleReconnect);
+    socket.addEventListener("error", () => socket?.close());
+  }
+
+  function scheduleReconnect() {
+    if (!active || reconnectTimer !== undefined) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = undefined;
+      connect();
+    }, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 15_000);
+  }
+
+  connect();
+  return () => {
+    active = false;
+    if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+    socket?.close(1000, "Page closed");
+    socket = null;
+  };
+}
+
 function OverlayPage({ slug }: { slug: string }) {
   const [channel, setChannel] = useState<{ slug: string; displayName: string } | null>(null);
   const [item, setItem] = useState<OverlayItem | null>(null);
@@ -420,10 +475,12 @@ function OverlayPage({ slug }: { slug: string }) {
     }
 
     void refresh();
-    const interval = window.setInterval(() => { void refresh(); }, 2500);
+    const disconnect = connectChannelRealtime(slug, () => { void refresh(); });
+    const fallback = window.setInterval(() => { void refresh(); }, 30_000);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      disconnect();
+      window.clearInterval(fallback);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, [slug]);
@@ -715,6 +772,32 @@ function WorkspaceApp() {
       setChannelSettings(null);
     }
   }, [selectedSlug, currentUser?.id]);
+
+
+  useEffect(() => {
+    if (!selectedSlug || !currentUser || (activeTab !== "queue" && activeTab !== "settings")) return;
+
+    let refreshing = false;
+    const refreshActivePanel = () => {
+      if (refreshing) return;
+      refreshing = true;
+      const task = activeTab === "queue"
+        ? refreshQueue(selectedSlug)
+        : refreshChannelSettings(selectedSlug);
+      void task.finally(() => { refreshing = false; });
+    };
+
+    const disconnect = connectChannelRealtime(selectedSlug, (event) => {
+      if (event.type === "queue.updated" && activeTab === "queue") refreshActivePanel();
+      if (event.type === "settings.updated" && activeTab === "settings") refreshActivePanel();
+    });
+    const fallback = window.setInterval(refreshActivePanel, 30_000);
+
+    return () => {
+      disconnect();
+      window.clearInterval(fallback);
+    };
+  }, [selectedSlug, currentUser?.id, activeTab]);
 
   async function runQueueAction(item: Submission, action: QueueAction) {
     if (!selectedChannel) return;

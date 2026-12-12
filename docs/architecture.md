@@ -59,7 +59,7 @@ Auto-approve does not mean unrestricted playback. Every submission still passes 
 
 ## Realtime events
 
-The Cloudflare adapter is planned around one Durable Object per channel. The self-hosted adapter will use a Node-compatible WebSocket implementation. Both adapters publish the same application events:
+The Cloudflare adapter uses one SQLite-backed Durable Object per channel. The self-hosted adapter uses a Node WebSocket server and an in-memory per-process channel hub; it is intended for the documented single-instance Docker deployment. Both adapters publish the same application events:
 
 - `submission.created`
 - `submission.queued`
