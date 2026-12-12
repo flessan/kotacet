@@ -54,7 +54,7 @@
 
 - [x] Add direct image/video previews.
 - [ ] Add official embeds for supported social platforms.
-- [ ] Add media-provider adapters for temporary file hosting.
+- [x] Add Uguu temporary file upload adapter with owner opt-in, 25 MiB cap, format validation, and expiry disclosure.
 - [x] Add browser playback surface for selected items and browser TTS for text.
 - [x] Build the separate browser overlay page.
 
@@ -63,7 +63,7 @@
 - [x] Set purge deadlines for completed and rejected submissions.
 - [x] Run scheduled deletion of expired submission records.
 - [ ] Use third-party delete APIs only when available.
-- [ ] Document third-party file expiry and deletion guarantees.
+- [x] Document Uguu's three-hour expiry and provider metadata handling.
 - [ ] Add abuse controls, CSP, iframe restrictions, and audit events.
 - [ ] Add end-to-end tests for queue and playback lifecycle.
 

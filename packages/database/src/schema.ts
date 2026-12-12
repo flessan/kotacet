@@ -72,6 +72,7 @@ export const channelSettings = pgTable("channel_settings", {
   allowDirectImages: boolean("allow_direct_images").default(true).notNull(),
   allowDirectVideos: boolean("allow_direct_videos").default(true).notNull(),
   allowSocialEmbeds: boolean("allow_social_embeds").default(true).notNull(),
+  allowTemporaryUploads: boolean("allow_temporary_uploads").default(false).notNull(),
   submissionRetentionHours: integer("submission_retention_hours").default(24).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

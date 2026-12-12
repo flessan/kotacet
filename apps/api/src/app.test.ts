@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { app } from "./app";
 import { cleanupExpiredData } from "./cleanup";
 import { closeDbPools } from "./db";
@@ -89,8 +89,74 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       slug: channelSlug,
       displayName: "Kotacet CI Channel",
       allowText: true,
+      allowTemporaryUploads: false,
     });
     expect(publicPayload.channel).not.toHaveProperty("moderationMode");
+  });
+
+
+  it("uploads files to temporary storage only when the channel owner enables it", async () => {
+    const disabledForm = new FormData();
+    disabledForm.append("file", new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "ci-upload.png");
+    const disabledResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/uploads",
+      {
+        method: "POST",
+        headers: { "x-real-ip": "198.51.100.70" },
+        body: disabledForm,
+      },
+    );
+    expect(disabledResponse.status).toBe(403);
+
+    const settingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ allowTemporaryUploads: true }),
+      },
+    );
+    expect(settingsResponse.status).toBe(200);
+    expect((await settingsResponse.json() as { settings: { allowTemporaryUploads: boolean } }).settings.allowTemporaryUploads).toBe(true);
+
+    let providerCalls = 0;
+    const providerFetch: typeof fetch = async (input, init) => {
+      providerCalls += 1;
+      expect(String(input)).toBe("https://uguu.se/upload");
+      expect(init?.method).toBe("POST");
+      expect((init?.body as FormData).get("files[]")).toBeInstanceOf(Blob);
+      return new Response(JSON.stringify({
+        files: [{ url: "https://a.uguu.se/kotacet-ci-upload.png" }],
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    vi.stubGlobal("fetch", providerFetch);
+    try {
+      const uploadForm = new FormData();
+      uploadForm.append("file", new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "ci-upload.png");
+      const response = await app.request(
+        "http://localhost:8787/api/channels/" + channelSlug + "/uploads",
+        {
+          method: "POST",
+          headers: { "x-real-ip": "198.51.100.71" },
+          body: uploadForm,
+        },
+      );
+      expect(response.status).toBe(201);
+      expect(await response.json()).toMatchObject({
+        url: "https://a.uguu.se/kotacet-ci-upload.png",
+        provider: "uguu",
+        mediaType: "image",
+        expiresInHours: 3,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(providerCalls).toBe(1);
   });
 
   it("requires channel membership to view the moderation queue", async () => {

@@ -112,6 +112,7 @@ Open `http://localhost:8080`. The API applies committed Drizzle migrations befor
 | GET | `/api/channels/:slug/now-playing` | Public current overlay item |
 | GET | `/api/channels/:slug/settings` | Channel owner/moderator read access |
 | PATCH | `/api/channels/:slug/settings` | Channel owner only |
+| POST | `/api/channels/:slug/uploads` | Anonymous temporary file upload (owner opt-in) |
 | POST | `/api/channels/:slug/submissions` | Anonymous viewer submission |
 | GET | `/api/channels/:slug/submissions` | Channel owner/moderator queue |
 | PATCH | `/api/channels/:slug/submissions/:submissionId` | Channel owner/moderator action |
@@ -128,7 +129,7 @@ Channel creation requires a unique slug and display name. The creator is added a
 
 ## Media and privacy notes
 
-Kotacet stores submission metadata and URLs, not media binaries. Temporary file hosting is an optional provider integration and must be explicit to the viewer. A provider's expiry or delete API is outside Kotacet's control; the app must report provider guarantees accurately.
+Kotacet stores submission metadata and URLs, not media binaries. Optional local-file upload is disabled by default and must be enabled by the channel owner. When enabled, Kotacet relays approved image/video formats to Uguu; files are limited to 25 MiB and Uguu advertises automatic expiry after 3 hours. Uguu says its active-file records include the filename, file hash, and upload IP until the file expires. Kotacet does not retain a copy or provide a provider-side delete operation, so do not upload private or confidential files. See [Uguu API](https://uguu.se/api) and [Uguu FAQ](https://uguu.se/faq).
 
 When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. Cloudflare Workers run cleanup every 15 minutes through a Cron Trigger. On a self-hosted Node.js instance, schedule `pnpm cleanup` with the host's cron service. Deleting a row does not instantly erase database backups, browser caches, or third-party provider copies. Do not describe those as instantly erased.
 
@@ -136,11 +137,11 @@ Only allowlisted social providers should be embedded. Do not fetch arbitrary vie
 
 ## GitHub Actions
 
-The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including retention cleanup and owner/moderator permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, and builds the applications.
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including mocked temporary uploads, retention cleanup, and owner/moderator permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks each workspace, builds the applications, and smoke-tests the Docker and WebSocket stack.
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, and a first Docker Compose deployment are in place. Realtime transport, temporary file uploads, complete social embeds, configurable abuse rules, browser-based end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, Docker Compose deployment, realtime updates, and opt-in Uguu temporary uploads are in place. Complete social embeds, configurable abuse rules, browser-based UI end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 

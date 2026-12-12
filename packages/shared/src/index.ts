@@ -125,6 +125,7 @@ export const updateChannelSettingsSchema = z.object({
   allowDirectImages: z.boolean().optional(),
   allowDirectVideos: z.boolean().optional(),
   allowSocialEmbeds: z.boolean().optional(),
+  allowTemporaryUploads: z.boolean().optional(),
   maxQueueLength: z.number().int().min(1).max(100).optional(),
   maxMessageLength: z.number().int().min(1).max(500).optional(),
   submissionRetentionHours: z.number().int().min(1).max(720).optional(),

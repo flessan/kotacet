@@ -390,3 +390,11 @@ input:focus { border-color: #89b8e1; box-shadow: 0 0 0 3px rgba(70, 141, 203, .1
   .settings-actions { justify-content: stretch; flex-direction: column-reverse; align-items: stretch; }
   .settings-actions .primary-button { width: 100%; }
 }
+
+
+/* Temporary viewer uploads */
+.share-upload-field { display: grid; gap: 8px; color: #45637b; font-size: 11px; font-weight: 700; }
+.share-upload-field input[type="file"] { width: 100%; padding: 10px; border: 1px dashed #cbdce9; border-radius: 10px; background: #f8fbfe; color: #668198; font: inherit; font-size: 10px; cursor: pointer; }
+.share-upload-field input[type="file"]::file-selector-button { margin-right: 10px; padding: 7px 10px; border: 1px solid #d8e5ef; border-radius: 7px; background: #fff; color: #3c6686; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.share-upload-field input[type="file"]:disabled { opacity: .55; cursor: wait; }
+.share-upload-progress { color: #347bb7; font-size: 10px; font-weight: 700; }

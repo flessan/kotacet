@@ -77,6 +77,7 @@ describe("updateChannelSettingsSchema", () => {
     expect(updateChannelSettingsSchema.safeParse({
       moderationMode: "manual",
       allowText: false,
+      allowTemporaryUploads: true,
       maxQueueLength: 50,
       submissionRetentionHours: 72,
     }).success).toBe(true);

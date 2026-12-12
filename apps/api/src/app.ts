@@ -21,6 +21,7 @@ import { user } from "@kotacet/database/auth-schema";
 import { createAuth, type AuthEnvironment } from "./auth";
 import { createDb } from "./db";
 import { publishChannelEvent, type RealtimeBindings } from "./realtime";
+import { inspectTemporaryUpload, uploadToUguu } from "./uploads";
 
 type RuntimeBindings = RealtimeBindings & {
   DATABASE_URL?: string;
@@ -286,6 +287,7 @@ app.get("/api/channels/:slug", async (context) => {
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        allowTemporaryUploads: channelSettings.allowTemporaryUploads,
         maxMessageLength: channelSettings.maxMessageLength,
       })
       .from(channels)
@@ -374,6 +376,98 @@ app.get("/api/channels/:slug/now-playing", async (context) => {
   }
 });
 
+
+
+app.use("/api/channels/:slug/uploads", bodyLimit({ maxSize: 26 * 1024 * 1024 }));
+
+app.post("/api/channels/:slug/uploads", async (context) => {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return unavailable(context);
+
+  try {
+    const form = await context.req.formData().catch(() => null);
+    const submittedFile = form?.get("file");
+    if (!submittedFile || typeof submittedFile === "string" || typeof submittedFile.slice !== "function" || typeof submittedFile.name !== "string") {
+      return context.json({ error: "Choose an image or video file to upload." }, 400);
+    }
+
+    const file = submittedFile as File;
+    const inspection = inspectTemporaryUpload(file);
+    if (!inspection.ok) return context.json({ error: inspection.error }, inspection.status);
+
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
+    const slug = context.req.param("slug").toLowerCase();
+    const [channel] = await db
+      .select({
+        id: channels.id,
+        allowTemporaryUploads: channelSettings.allowTemporaryUploads,
+        allowDirectImages: channelSettings.allowDirectImages,
+        allowDirectVideos: channelSettings.allowDirectVideos,
+      })
+      .from(channels)
+      .innerJoin(channelSettings, eq(channelSettings.channelId, channels.id))
+      .where(eq(channels.slug, slug))
+      .limit(1);
+
+    if (!channel) return context.json({ error: "Channel not found." }, 404);
+    if (!channel.allowTemporaryUploads) {
+      return context.json({ error: "Temporary uploads are disabled for this channel." }, 403);
+    }
+    if (inspection.mediaType === "image" && !channel.allowDirectImages) {
+      return context.json({ error: "This channel is not accepting images." }, 403);
+    }
+    if (inspection.mediaType === "video" && !channel.allowDirectVideos) {
+      return context.json({ error: "This channel is not accepting videos." }, 403);
+    }
+
+    const ip = getViewerIp(context);
+    if (!ip) {
+      return context.json({
+        error: "The server could not identify your network address. Configure your reverse proxy to set X-Real-IP.",
+      }, 503);
+    }
+
+    const now = new Date();
+    const visitorHash = await hashViewerIp(ip, environment.BETTER_AUTH_SECRET);
+    const windowStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+    const [rateBucket] = await db
+      .insert(submissionRateLimits)
+      .values({ channelId: channel.id, visitorHash, windowStart, requestCount: 1 })
+      .onConflictDoUpdate({
+        target: [
+          submissionRateLimits.channelId,
+          submissionRateLimits.visitorHash,
+          submissionRateLimits.windowStart,
+        ],
+        set: { requestCount: sql\`\${submissionRateLimits.requestCount} + 1\` },
+      })
+      .returning({ requestCount: submissionRateLimits.requestCount });
+
+    if (rateBucket && rateBucket.requestCount > 5) {
+      return context.json({ error: "Please wait a minute before uploading another file." }, 429);
+    }
+
+    const uploaded = await uploadToUguu(file, inspection.filename, inspection.mimeType);
+    const classification = classifySubmissionUrl(uploaded.url);
+    if (!classification.ok || classification.mediaType !== inspection.mediaType) {
+      return context.json({ error: "The temporary upload provider returned an unsupported media URL." }, 502);
+    }
+
+    return context.json({
+      url: uploaded.url,
+      provider: "uguu",
+      mediaType: inspection.mediaType,
+      expiresInHours: uploaded.expiresInHours,
+    }, 201);
+  } catch (error) {
+    console.error("Temporary upload failed:", error);
+    const message = error instanceof Error ? error.message : "";
+    if (message.toLowerCase().includes("temporary upload provider")) {
+      return context.json({ error: message }, 502);
+    }
+    return context.json({ error: "Could not upload this file right now." }, 500);
+  }
+});
 
 app.use("/api/channels/:slug/submissions", bodyLimit({ maxSize: 8 * 1024 }));
 
@@ -673,6 +767,7 @@ app.get("/api/channels/:slug/settings", async (context) => {
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        allowTemporaryUploads: channelSettings.allowTemporaryUploads,
         submissionRetentionHours: channelSettings.submissionRetentionHours,
         updatedAt: channelSettings.updatedAt,
       })
@@ -715,6 +810,7 @@ app.patch("/api/channels/:slug/settings", async (context) => {
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
         allowSocialEmbeds: channelSettings.allowSocialEmbeds,
+        allowTemporaryUploads: channelSettings.allowTemporaryUploads,
         submissionRetentionHours: channelSettings.submissionRetentionHours,
         updatedAt: channelSettings.updatedAt,
       });

@@ -93,8 +93,8 @@ docker compose --env-file .env.docker down -v
 
 ## Notes
 
-- The Compose stack is a single-instance deployment. It does not yet provide horizontal scaling or WebSocket realtime.
-- The browser overlay currently polls the API; realtime transport is still planned.
-- Media binaries are not stored by Kotacet. Direct media playback depends on the viewer's browser and the media host's availability.
+- The Compose stack is a single-instance deployment. Its Node WebSocket hub is in-memory and does not support horizontal scaling or multiple API replicas.
+- Studio and the overlay use WebSocket notifications with a 30-second fallback refresh. Keep one API instance unless you configure a shared realtime adapter.
+- Media binaries are not stored by Kotacet. Optional uploads are relayed to Uguu, limited to 25 MiB, and expire after about three hours. Uguu may retain filename/hash/upload-IP metadata until expiry. Direct media playback depends on the viewer's browser and the media host's availability.
 - Use HTTPS for any publicly reachable deployment. Configure trusted origins to match the exact public origin.
 - The included Caddy container serves HTTP internally. Put it behind a TLS-capable reverse proxy, or adapt the Caddy configuration for your domain and certificate setup.

@@ -39,6 +39,7 @@ type PublicChannel = {
   allowDirectImages: boolean;
   allowDirectVideos: boolean;
   allowSocialEmbeds: boolean;
+  allowTemporaryUploads: boolean;
   maxMessageLength: number;
 };
 type Member = {
@@ -69,6 +70,7 @@ type ChannelSettings = {
   allowDirectImages: boolean;
   allowDirectVideos: boolean;
   allowSocialEmbeds: boolean;
+  allowTemporaryUploads: boolean;
   submissionRetentionHours: number;
   updatedAt: string;
 };
@@ -194,6 +196,7 @@ function SharePage({ slug }: { slug: string }) {
   const [message, setMessage] = useState("");
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -209,8 +212,42 @@ function SharePage({ slug }: { slug: string }) {
   }, [slug]);
 
   const canSendMedia = Boolean(
-    channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds,
+    channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds || channel?.allowTemporaryUploads,
   );
+
+  const uploadAccept = [
+    channel?.allowDirectImages ? "image/jpeg,image/png,image/gif,image/webp,image/avif" : "",
+    channel?.allowDirectVideos ? "video/mp4,video/webm,video/ogg,video/quicktime" : "",
+  ].filter(Boolean).join(",");
+
+  async function uploadFile(file: File | null) {
+    if (!channel || !file) return;
+    setUploadBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(
+        `/api/channels/${encodeURIComponent(slug)}/uploads`,
+        { method: "POST", credentials: "include", body: form },
+      );
+      const payload = await response.json().catch(() => ({})) as {
+        url?: string;
+        error?: string;
+        expiresInHours?: number;
+      };
+      if (!response.ok || !payload.url) {
+        throw new Error(payload.error || `Upload failed (${response.status}).`);
+      }
+      setUrl(payload.url);
+      setNotice(`File uploaded to Uguu. It expires after about ${payload.expiresInHours ?? 3} hours. Press “Send to stream” to submit it.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not upload this file.");
+    } finally {
+      setUploadBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -297,12 +334,29 @@ function SharePage({ slug }: { slug: string }) {
                   <span className="share-help">Direct image/video links or YouTube, TikTok, Instagram, X, and Twitch links. HTTPS only.</span>
                 </label>
               )}
+              {channel.allowTemporaryUploads && uploadAccept && (
+                <label className="share-upload-field">
+                  Upload from this device <span className="optional-label">OPTIONAL</span>
+                  <input
+                    type="file"
+                    accept={uploadAccept}
+                    disabled={uploadBusy || busy}
+                    onChange={(event) => {
+                      const selected = event.target.files?.[0] ?? null;
+                      void uploadFile(selected);
+                      event.target.value = "";
+                    }}
+                  />
+                  <span className="share-help">Up to 25 MiB. Uguu hosts the file for 3 hours, then removes it. Uguu records the filename, file hash, and upload IP until expiry. Uploaded files are not stored by Kotacet.</span>
+                  {uploadBusy && <span className="share-upload-progress">Uploading to temporary storage…</span>}
+                </label>
+              )}
               {!channel.allowText && !canSendMedia && (
                 <div className="share-unavailable">This channel is not accepting submissions right now.</div>
               )}
               {error && <div className="form-error" role="alert">{error}</div>}
               {notice && <div className="share-success" role="status"><CheckCircle2 size={17} />{notice}</div>}
-              <button className="primary-button full-button" type="submit" disabled={busy || !viewerName.trim() || (!message.trim() && !url.trim()) || (!channel.allowText && !canSendMedia)}>
+              <button className="primary-button full-button" type="submit" disabled={busy || uploadBusy || !viewerName.trim() || (!message.trim() && !url.trim()) || (!channel.allowText && !canSendMedia)}>
                 {busy ? "Sending…" : "Send to stream"} <ArrowRight size={16} />
               </button>
               <p className="share-privacy">Use public links only. Kotacet stores the link and message, not the media file itself.</p>
@@ -714,6 +768,7 @@ function WorkspaceApp() {
         allowDirectImages,
         allowDirectVideos,
         allowSocialEmbeds,
+        allowTemporaryUploads,
         submissionRetentionHours,
       } = channelSettings;
       const result = await apiRequest<{ settings: ChannelSettings }>(
@@ -728,6 +783,7 @@ function WorkspaceApp() {
             allowDirectImages,
             allowDirectVideos,
             allowSocialEmbeds,
+            allowTemporaryUploads,
             submissionRetentionHours,
           }),
         },
@@ -1188,6 +1244,10 @@ function WorkspaceApp() {
                           <span><strong>Social links</strong><small>YouTube, TikTok, Instagram, X, and Twitch</small></span>
                           <input type="checkbox" checked={channelSettings.allowSocialEmbeds} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowSocialEmbeds", event.target.checked)} />
                         </label>
+                        <label className="settings-toggle">
+                          <span><strong>Temporary file uploads</strong><small>Uguu hosting · auto-expires after 3 hours</small></span>
+                          <input type="checkbox" checked={channelSettings.allowTemporaryUploads} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowTemporaryUploads", event.target.checked)} />
+                        </label>
                       </div>
                     </section>
 
@@ -1223,7 +1283,7 @@ function WorkspaceApp() {
                           </select>
                         </label>
                       </div>
-                      <p className="settings-note">Retention starts after an item is rejected or marked complete. Scheduled deletion is not enabled yet, so records are not automatically removed at the moment.</p>
+                      <p className="settings-note">Retention starts after an item is rejected or marked complete. Expired database records are removed by the scheduled cleanup job.</p>
                     </section>
 
                     {selectedChannel.role === "owner" ? (

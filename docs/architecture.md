@@ -76,13 +76,9 @@ PostgreSQL remains the durable source of truth. Realtime messages are notificati
 
 Kotacet stores channel configuration, account and membership references, messages, submitted URLs, moderation actions, and lifecycle timestamps. It does not store uploaded media binaries.
 
-The media-provider package will expose adapters such as:
+The first temporary-upload adapter relays image/video files to Uguu. Uploads are disabled by default per channel, limited to 25 MiB, and use Uguu's published three-hour expiry. Uguu's active-file metadata includes the filename, file hash, and upload IP until expiry. Kotacet does not save a local or object-storage copy. The adapter has no provider-side delete operation, so the UI discloses the expiry and warns viewers not to upload confidential files.
 
-- `upload(file)`
-- `getExpiry(upload)`
-- `delete(upload)`
-
-Provider capabilities must be declared. If a provider has no delete API for a particular upload type, Kotacet must rely on the provider's published expiry and say so in the UI.
+Provider adapters must declare their size, media, expiry, and deletion capabilities. If a provider has no delete API for a particular upload type, Kotacet must rely on its published expiry and say so in the UI.
 
 ## Security boundaries
 
@@ -90,6 +86,7 @@ Provider capabilities must be declared. If a provider has no delete API for a pa
 - Owner and moderator routes require authenticated sessions and channel-scoped permissions.
 - Moderator permissions do not include owner account changes or secret management.
 - Direct media URLs must use HTTPS and point to supported image/video extensions. Social embeds use an explicit host allowlist.
+- Temporary uploads require channel-owner opt-in, a 25 MiB cap, and approved image/video extensions only; active HTML/SVG formats are excluded.
 - Kotacet never fetches arbitrary viewer URLs from the API server.
 - Never proxy arbitrary viewer URLs from the API. This avoids turning the application into an SSRF proxy.
 - Use a Content Security Policy and restrictive iframe permissions.
