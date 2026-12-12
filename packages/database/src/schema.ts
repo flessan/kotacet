@@ -114,6 +114,23 @@ export const blockedItems = pgTable(
   ],
 );
 
+export const moderatorInvitations = pgTable(
+  "moderator_invitations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    createdBy: text("created_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("moderator_invitations_channel_idx").on(table.channelId),
+    index("moderator_invitations_expiry_idx").on(table.expiresAt),
+  ],
+);
+
 export const moderationEvents = pgTable(
   "moderation_events",
   {

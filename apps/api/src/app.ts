@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import {
   createChannelSchema,
@@ -7,7 +7,9 @@ import {
   channelMembers,
   channelSettings,
   channels,
+  moderatorInvitations,
 } from "@kotacet/database/schema";
+import { user } from "@kotacet/database/auth-schema";
 import { createAuth, type AuthEnvironment } from "./auth";
 import { createDb } from "./db";
 
@@ -24,10 +26,26 @@ type AppBindings = {
   Bindings: RuntimeBindings;
 };
 
+type ChannelRole = "owner" | "moderator";
+
+type ChannelAccess = {
+  ok: true;
+  environment: AuthEnvironment;
+  session: NonNullable<Awaited<ReturnType<typeof getSignedInUser>>>;
+  channel: { id: string; slug: string; displayName: string };
+  role: ChannelRole;
+};
+
+type ChannelAccessFailure = {
+  ok: false;
+  response: Response;
+};
+
 export const app = new Hono<AppBindings>();
 
 function getRuntimeEnvironment(bindings?: RuntimeBindings): AuthEnvironment | null {
-  const values = { ...process.env, ...(bindings ?? {}) };
+  const nodeEnvironment = typeof process !== "undefined" ? process.env : {};
+  const values = { ...nodeEnvironment, ...(bindings ?? {}) };
   const databaseUrl = values.DATABASE_URL;
   const secret = values.BETTER_AUTH_SECRET;
 
@@ -54,11 +72,67 @@ async function getSignedInUser(context: Context<AppBindings>) {
   if (!environment) return null;
 
   const auth = createAuth(environment);
-  const session = await auth.api.getSession({
-    headers: context.req.raw.headers,
-  });
+  return auth.api.getSession({ headers: context.req.raw.headers });
+}
 
-  return session;
+async function requireChannelAccess(
+  context: Context<AppBindings>,
+  slug: string,
+  allowedRoles: ChannelRole[] = ["owner", "moderator"],
+): Promise<ChannelAccess | ChannelAccessFailure> {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return { ok: false, response: unavailable(context) };
+
+  const session = await getSignedInUser(context);
+  if (!session) {
+    return { ok: false, response: context.json({ error: "Unauthorized" }, 401) };
+  }
+
+  const db = createDb(environment.DATABASE_URL);
+  const [membership] = await db
+    .select({
+      channelId: channels.id,
+      slug: channels.slug,
+      displayName: channels.displayName,
+      role: channelMembers.role,
+    })
+    .from(channels)
+    .innerJoin(channelMembers, eq(channelMembers.channelId, channels.id))
+    .where(and(
+      eq(channels.slug, slug),
+      eq(channelMembers.userId, session.user.id),
+    ))
+    .limit(1);
+
+  if (!membership) {
+    return { ok: false, response: context.json({ error: "Channel not found or access denied." }, 404) };
+  }
+
+  if (!allowedRoles.includes(membership.role)) {
+    return { ok: false, response: context.json({ error: "You do not have permission to do that." }, 403) };
+  }
+
+  return {
+    ok: true,
+    environment,
+    session,
+    channel: {
+      id: membership.channelId,
+      slug: membership.slug,
+      displayName: membership.displayName,
+    },
+    role: membership.role,
+  };
+}
+
+function createInviteToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashInviteToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 app.get("/api/health", (context) => {
@@ -69,7 +143,6 @@ app.get("/api/health", (context) => {
   });
 });
 
-// Better Auth owns the /api/auth/* endpoints (sign-up, sign-in, sessions, sign-out).
 app.all("/api/auth/*", async (context) => {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return unavailable(context);
@@ -83,7 +156,6 @@ app.all("/api/auth/*", async (context) => {
   }
 });
 
-// Return the current signed-in user and channels they can access.
 app.get("/api/me", async (context) => {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return unavailable(context);
@@ -104,17 +176,13 @@ app.get("/api/me", async (context) => {
       .innerJoin(channels, eq(channelMembers.channelId, channels.id))
       .where(eq(channelMembers.userId, session.user.id));
 
-    return context.json({
-      user: session.user,
-      channels: memberships,
-    });
+    return context.json({ user: session.user, channels: memberships });
   } catch (error) {
     console.error("Could not load account:", error);
     return context.json({ error: "Could not load account." }, 500);
   }
 });
 
-// Create one channel and grant its creator the owner role.
 app.post("/api/channels", async (context) => {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return unavailable(context);
@@ -153,7 +221,6 @@ app.post("/api/channels", async (context) => {
       });
       await db.insert(channelSettings).values({ channelId: channel.id });
     } catch (error) {
-      // Roll back the partially created channel if membership or settings fail.
       await db.delete(channels).where(eq(channels.id, channel.id));
       throw error;
     }
@@ -170,7 +237,6 @@ app.post("/api/channels", async (context) => {
   }
 });
 
-// Public channel metadata for the anonymous viewer page.
 app.get("/api/channels/:slug", async (context) => {
   const environment = getRuntimeEnvironment(context.env);
   if (!environment) return unavailable(context);
@@ -201,6 +267,186 @@ app.get("/api/channels/:slug", async (context) => {
   }
 });
 
-app.notFound((context) => {
-  return context.json({ error: "Not found" }, 404);
+app.get("/api/channels/:slug/members", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const db = createDb(access.environment.DATABASE_URL);
+    const members = await db
+      .select({
+        id: channelMembers.id,
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        role: channelMembers.role,
+        joinedAt: channelMembers.createdAt,
+      })
+      .from(channelMembers)
+      .innerJoin(user, eq(channelMembers.userId, user.id))
+      .where(eq(channelMembers.channelId, access.channel.id));
+
+    const [pending] = await db
+      .select({ total: count() })
+      .from(moderatorInvitations)
+      .where(and(
+        eq(moderatorInvitations.channelId, access.channel.id),
+        isNull(moderatorInvitations.acceptedAt),
+        gt(moderatorInvitations.expiresAt, new Date()),
+      ));
+
+    return context.json({
+      channel: access.channel,
+      role: access.role,
+      members,
+      pendingInvitations: pending?.total ?? 0,
+    });
+  } catch (error) {
+    console.error("Could not load channel members:", error);
+    return context.json({ error: "Could not load channel members." }, 500);
+  }
 });
+
+app.post("/api/channels/:slug/invitations", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const db = createDb(access.environment.DATABASE_URL);
+    const [pending] = await db
+      .select({ total: count() })
+      .from(moderatorInvitations)
+      .where(and(
+        eq(moderatorInvitations.channelId, access.channel.id),
+        isNull(moderatorInvitations.acceptedAt),
+        gt(moderatorInvitations.expiresAt, new Date()),
+      ));
+
+    if ((pending?.total ?? 0) >= 10) {
+      return context.json({ error: "This channel already has 10 active invitations." }, 429);
+    }
+
+    const token = createInviteToken();
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+    await db.insert(moderatorInvitations).values({
+      channelId: access.channel.id,
+      tokenHash: await hashInviteToken(token),
+      createdBy: access.session.user.id,
+      expiresAt,
+    });
+
+    const origin = context.req.header("origin") || access.environment.WEB_ORIGIN || new URL(context.req.url).origin;
+    return context.json({
+      invitationUrl: `${origin.replace(/\/$/, "")}/?invite=${token}`,
+      expiresAt: expiresAt.toISOString(),
+      note: "Anyone with this link can claim the moderator invitation once. Share it privately.",
+    }, 201);
+  } catch (error) {
+    console.error("Could not create moderator invitation:", error);
+    return context.json({ error: "Could not create moderator invitation." }, 500);
+  }
+});
+
+app.post("/api/invitations/accept", async (context) => {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return unavailable(context);
+
+  try {
+    const session = await getSignedInUser(context);
+    if (!session) return context.json({ error: "Sign in before accepting an invitation." }, 401);
+
+    const body = await context.req.json().catch(() => null) as { token?: unknown } | null;
+    const token = typeof body?.token === "string" ? body.token : "";
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      return context.json({ error: "Invalid invitation link." }, 400);
+    }
+
+    const db = createDb(environment.DATABASE_URL);
+    const now = new Date();
+    const tokenHash = await hashInviteToken(token);
+    const [invitation] = await db
+      .update(moderatorInvitations)
+      .set({ acceptedAt: now })
+      .where(and(
+        eq(moderatorInvitations.tokenHash, tokenHash),
+        isNull(moderatorInvitations.acceptedAt),
+        gt(moderatorInvitations.expiresAt, now),
+      ))
+      .returning({ channelId: moderatorInvitations.channelId });
+
+    if (!invitation) {
+      return context.json({ error: "This invitation is invalid, expired, or already used." }, 410);
+    }
+
+    try {
+      await db
+        .insert(channelMembers)
+        .values({
+          channelId: invitation.channelId,
+          userId: session.user.id,
+          role: "moderator",
+        })
+        .onConflictDoNothing();
+    } catch (error) {
+      // Restore the invitation if membership creation failed, so it can be retried.
+      await db
+        .update(moderatorInvitations)
+        .set({ acceptedAt: null })
+        .where(and(
+          eq(moderatorInvitations.tokenHash, tokenHash),
+          eq(moderatorInvitations.acceptedAt, now),
+        ));
+      throw error;
+    }
+
+    const [channel] = await db
+      .select({
+        slug: channels.slug,
+        displayName: channels.displayName,
+      })
+      .from(channels)
+      .where(eq(channels.id, invitation.channelId))
+      .limit(1);
+
+    return context.json({ success: true, channel });
+  } catch (error) {
+    console.error("Could not accept moderator invitation:", error);
+    return context.json({ error: "Could not accept invitation." }, 500);
+  }
+});
+
+app.delete("/api/channels/:slug/members/:memberId", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const db = createDb(access.environment.DATABASE_URL);
+    const memberId = context.req.param("memberId");
+    const [target] = await db
+      .select({
+        id: channelMembers.id,
+        role: channelMembers.role,
+      })
+      .from(channelMembers)
+      .where(and(
+        eq(channelMembers.id, memberId),
+        eq(channelMembers.channelId, access.channel.id),
+      ))
+      .limit(1);
+
+    if (!target) return context.json({ error: "Member not found." }, 404);
+    if (target.role === "owner") {
+      return context.json({ error: "The channel owner cannot be removed." }, 400);
+    }
+
+    await db.delete(channelMembers).where(eq(channelMembers.id, target.id));
+    return context.json({ success: true });
+  } catch (error) {
+    console.error("Could not remove channel member:", error);
+    return context.json({ error: "Could not remove channel member." }, 500);
+  }
+});
+
+app.notFound((context) => context.json({ error: "Not found" }, 404));

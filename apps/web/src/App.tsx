@@ -1,50 +1,314 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import {
-  ArrowRight,
   AudioLines,
+  ArrowLeft,
+  ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
-  CircleHelp,
   Copy,
   Gamepad2,
   Headphones,
-  Image,
-  MessageCircle,
-  MonitorPlay,
+  LogOut,
+  Plus,
   Radio,
-  Settings2,
+  Shield,
   ShieldCheck,
   Sparkles,
   Users,
-  Video,
+  X,
   Zap,
 } from "lucide-react";
+import { authClient } from "./auth-client";
 
-type ModerationMode = "auto" | "manual" | "smart";
-
-const modeDescriptions: Record<ModerationMode, string> = {
-  auto: "Validated submissions join the playback queue automatically.",
-  manual: "A moderator reviews each submission before it can play.",
-  smart: "Configured rules decide which submissions need a human review.",
+type ChannelRole = "owner" | "moderator";
+type Channel = {
+  id: string;
+  slug: string;
+  displayName: string;
+  role: ChannelRole;
 };
+type Member = {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+  role: ChannelRole;
+  joinedAt: string;
+};
+type ApiError = { error?: string };
 
-function App() {
-  const [mode, setMode] = useState<ModerationMode>("auto");
-  const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState("Studio");
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    credentials: "include",
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
 
-  async function copyShareLink() {
-    const shareUrl = window.location.origin + "/share/demo";
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((payload as ApiError).error || `Request failed (${response.status})`);
+  }
+  return payload as T;
+}
+
+function AuthScreen() {
+  const [mode, setMode] = useState<"signin" | "signup">("signup");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
+      const result = mode === "signup"
+        ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
+        : await authClient.signIn.email({ email: email.trim(), password });
+
+      if (result.error) {
+        setError(result.error.message || "Authentication failed.");
+        return;
+      }
+      window.location.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not contact the authentication server.");
+    } finally {
+      setBusy(false);
     }
   }
 
-  const tabs = ["Studio", "Queue", "Moderators", "Settings"];
+  return (
+    <main className="auth-shell">
+      <div className="auth-aside">
+        <a className="brand" href="/">
+          <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
+          <span className="brand-name">kotacet</span>
+        </a>
+        <div className="auth-story">
+          <div className="eyebrow"><Gamepad2 size={15} /> STREAM INTERACTION, WITHOUT THE PAYWALL</div>
+          <h1>Stay in the game.<br /><span>Let chat join in.</span></h1>
+          <p>Give viewers a place to send messages and media links. Keep the queue in a separate browser window, with trusted moderators helping out.</p>
+          <div className="auth-perks">
+            <span><CheckCircle2 size={16} /> No viewer accounts</span>
+            <span><CheckCircle2 size={16} /> No donations required</span>
+            <span><CheckCircle2 size={16} /> No OBS dependency</span>
+          </div>
+        </div>
+        <div className="auth-aside-foot">Free interaction for livestream communities.</div>
+      </div>
+
+      <section className="auth-main">
+        <div className="auth-card">
+          <div className="mobile-brand">
+            <span className="brand-mark"><AudioLines size={20} /></span>
+            <span className="brand-name">kotacet</span>
+          </div>
+          <div className="auth-heading">
+            <span className="eyebrow">YOUR STREAM DESK</span>
+            <h2>{mode === "signup" ? "Create your space" : "Welcome back"}</h2>
+            <p>{mode === "signup" ? "Start with your own channel. You can invite moderators later." : "Sign in to manage your stream workspace."}</p>
+          </div>
+
+          <div className="auth-switch" role="tablist" aria-label="Authentication mode">
+            <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "selected" : ""} onClick={() => { setMode("signup"); setError(""); }}>Create account</button>
+            <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "selected" : ""} onClick={() => { setMode("signin"); setError(""); }}>Sign in</button>
+          </div>
+
+          <form className="auth-form" onSubmit={submit}>
+            {mode === "signup" && (
+              <label>
+                Display name
+                <input autoComplete="name" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="How should we call you?" required />
+              </label>
+            )}
+            <label>
+              Email address
+              <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
+            </label>
+            <label>
+              Password
+              <input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required />
+            </label>
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <button className="primary-button full-button" type="submit" disabled={busy}>
+              {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+              <ArrowRight size={16} />
+            </button>
+          </form>
+          <p className="auth-legal">By continuing, you agree to use Kotacet responsibly and keep moderator invitation links private.</p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function App() {
+  const sessionQuery = authClient.useSession();
+  const currentUser = sessionQuery.data?.user;
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [loadingChannels, setLoadingChannels] = useState(false);
+  const [selectedSlug, setSelectedSlug] = useState("");
+  const [channelName, setChannelName] = useState("");
+  const [channelSlug, setChannelSlug] = useState("");
+  const [creatingChannel, setCreatingChannel] = useState(false);
+  const [channelError, setChannelError] = useState("");
+  const [members, setMembers] = useState<Member[]>([]);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteExpiry, setInviteExpiry] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState("");
+  const [activeTab, setActiveTab] = useState<"overview" | "team">("overview");
+  const [copyState, setCopyState] = useState(false);
+
+  const inviteToken = useMemo(
+    () => new URLSearchParams(window.location.search).get("invite") || "",
+    [],
+  );
+  const selectedChannel = channels.find((channel) => channel.slug === selectedSlug) || null;
+
+  async function refreshChannels(preferredSlug?: string) {
+    setLoadingChannels(true);
+    try {
+      const result = await apiRequest<{ channels: Channel[] }>("/api/me");
+      setChannels(result.channels);
+      const next = preferredSlug || selectedSlug;
+      if (next && result.channels.some((channel) => channel.slug === next)) {
+        setSelectedSlug(next);
+      } else if (!selectedSlug && result.channels.length > 0) {
+        setSelectedSlug(result.channels[0].slug);
+      } else if (selectedSlug && !result.channels.some((channel) => channel.slug === selectedSlug)) {
+        setSelectedSlug(result.channels[0]?.slug || "");
+      }
+    } catch (cause) {
+      setChannelError(cause instanceof Error ? cause.message : "Could not load channels.");
+    } finally {
+      setLoadingChannels(false);
+    }
+  }
+
+  async function refreshMembers(slug: string) {
+    setLoadingMembers(true);
+    try {
+      const result = await apiRequest<{ members: Member[] }>(`/api/channels/${encodeURIComponent(slug)}/members`);
+      setMembers(result.members);
+    } catch (cause) {
+      setInviteError(cause instanceof Error ? cause.message : "Could not load channel members.");
+      setMembers([]);
+    } finally {
+      setLoadingMembers(false);
+    }
+  }
+
+  useEffect(() => {
+    if (currentUser) void refreshChannels();
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (selectedSlug && currentUser) void refreshMembers(selectedSlug);
+  }, [selectedSlug, currentUser?.id]);
+
+  async function createChannel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingChannel(true);
+    setChannelError("");
+    try {
+      const result = await apiRequest<{ channel: Channel }>("/api/channels", {
+        method: "POST",
+        body: JSON.stringify({ slug: channelSlug, displayName: channelName }),
+      });
+      setChannelName("");
+      setChannelSlug("");
+      await refreshChannels(result.channel.slug);
+    } catch (cause) {
+      setChannelError(cause instanceof Error ? cause.message : "Could not create channel.");
+    } finally {
+      setCreatingChannel(false);
+    }
+  }
+
+  async function createInvitation() {
+    if (!selectedChannel) return;
+    setInviteError("");
+    setInviteUrl("");
+    try {
+      const result = await apiRequest<{ invitationUrl: string; expiresAt: string }>(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/invitations`,
+        { method: "POST", body: JSON.stringify({}) },
+      );
+      setInviteUrl(result.invitationUrl);
+      setInviteExpiry(result.expiresAt);
+      await refreshMembers(selectedChannel.slug);
+    } catch (cause) {
+      setInviteError(cause instanceof Error ? cause.message : "Could not create invitation.");
+    }
+  }
+
+  async function acceptInvitation() {
+    setAcceptingInvite(true);
+    setInviteError("");
+    try {
+      const result = await apiRequest<{ channel?: { slug: string; displayName: string } }>(
+        "/api/invitations/accept",
+        { method: "POST", body: JSON.stringify({ token: inviteToken }) },
+      );
+      setInviteNotice(`You joined ${result.channel?.displayName || "the channel"} as a moderator.`);
+      window.history.replaceState({}, "", window.location.pathname);
+      await refreshChannels(result.channel?.slug);
+    } catch (cause) {
+      setInviteError(cause instanceof Error ? cause.message : "Could not accept invitation.");
+    } finally {
+      setAcceptingInvite(false);
+    }
+  }
+
+  async function removeMember(member: Member) {
+    if (!selectedChannel || member.role === "owner") return;
+    const confirmed = window.confirm(`Remove ${member.name} from this channel?`);
+    if (!confirmed) return;
+    setInviteError("");
+    try {
+      await apiRequest(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/members/${encodeURIComponent(member.id)}`,
+        { method: "DELETE" },
+      );
+      await refreshMembers(selectedChannel.slug);
+    } catch (cause) {
+      setInviteError(cause instanceof Error ? cause.message : "Could not remove moderator.");
+    }
+  }
+
+  async function copyInvitation() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopyState(true);
+      window.setTimeout(() => setCopyState(false), 1600);
+    } catch {
+      setInviteError("Clipboard access was blocked. Select and copy the invitation link manually.");
+    }
+  }
+
+  async function signOut() {
+    await authClient.signOut();
+    window.location.href = "/";
+  }
+
+  if (sessionQuery.isPending) {
+    return <div className="loading-screen"><div className="loading-mark"><AudioLines size={22} /></div><span>Opening your stream desk…</span></div>;
+  }
+
+  if (!currentUser) return <AuthScreen />;
 
   return (
     <div className="app-shell">
@@ -53,184 +317,153 @@ function App() {
           <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
           <span className="brand-name">kotacet</span>
         </a>
-
-        <nav className="main-nav" aria-label="Main navigation">
-          {tabs.map((tab) => (
-            <button
-              className={activeTab === tab ? "nav-link active" : "nav-link"}
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              type="button"
-            >
-              {tab}
-            </button>
-          ))}
+        <nav className="main-nav" aria-label="Workspace navigation">
+          <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
+          <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
         </nav>
-
         <div className="topbar-right">
-          <span className="preview-label"><span className="preview-dot" /> Preview workspace</span>
-          <button className="avatar-button" type="button" aria-label="Account menu">
-            T <ChevronDown size={14} />
-          </button>
+          <span className="preview-label"><span className="preview-dot" /> Workspace</span>
+          <div className="user-menu">
+            <span className="user-avatar">{currentUser.name?.slice(0, 1).toUpperCase() || "U"}</span>
+            <span className="user-name">{currentUser.name}</span>
+            <button className="icon-button" type="button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
+          </div>
         </div>
       </header>
 
       <main className="page-wrap">
-        <section className="intro-row">
+        <section className="dashboard-heading">
           <div>
             <div className="eyebrow"><Gamepad2 size={15} /> YOUR STREAM WORKSPACE</div>
             <h1>Keep your focus<br /><span>on the game.</span></h1>
-            <p className="intro-copy">
-              A little space for your viewers to send something worth a look.
-              No donations, no viewer accounts, no OBS setup.
-            </p>
+            <p className="intro-copy">A little space for your viewers to send something worth a look. No donations, no viewer accounts, no OBS setup.</p>
           </div>
-
-          <div className="intro-note">
+          <div className="heading-note">
             <div className="note-icon"><Sparkles size={19} /></div>
-            <div>
-              <strong>Made for the side monitor</strong>
-              <span>Keep Kotacet open in its own browser window while you play.</span>
-            </div>
+            <div><strong>Made for the side monitor</strong><span>Keep Kotacet open in its own browser window while you play.</span></div>
           </div>
         </section>
 
-        <section className="share-strip">
-          <div className="share-icon"><MessageCircle size={19} /></div>
-          <div className="share-details">
-            <span className="field-label">YOUR VIEWER LINK</span>
-            <strong>{window.location.host}/share/demo</strong>
-          </div>
-          <span className="share-caption">Anyone can send. No sign-in required.</span>
-          <button className="copy-button" type="button" onClick={copyShareLink}>
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? "Copied" : "Copy link"}
-          </button>
-        </section>
+        {inviteToken && (
+          <section className="invite-banner">
+            <div className="invite-banner-icon"><ShieldCheck size={20} /></div>
+            <div className="invite-banner-copy">
+              <strong>You've been invited to moderate a channel</strong>
+              <span>Accepting this invitation gives your account moderator access to one stream.</span>
+            </div>
+            <button className="primary-button" type="button" onClick={acceptInvitation} disabled={acceptingInvite}>
+              {acceptingInvite ? "Joining…" : "Accept invitation"} <ArrowRight size={15} />
+            </button>
+          </section>
+        )}
+        {inviteNotice && <div className="success-banner"><CheckCircle2 size={17} />{inviteNotice}</div>}
 
         <div className="section-title-row">
           <div>
-            <div className="eyebrow">LIVE CONTROL</div>
-            <h2>{activeTab === "Studio" ? "Stream desk" : activeTab}</h2>
+            <div className="eyebrow">CHANNEL MANAGEMENT</div>
+            <h2>{activeTab === "overview" ? "Your channels" : "Team & moderators"}</h2>
           </div>
-          <span className="demo-tag">INTERFACE PREVIEW</span>
+          <span className="demo-tag">EARLY ACCESS</span>
         </div>
 
-        <section className="stat-grid" aria-label="Stream status">
-          <article className="stat-card">
-            <div className="stat-icon blue"><MessageCircle size={18} /></div>
-            <div><span>Waiting in queue</span><strong>0</strong></div>
-            <small>Nothing to review</small>
-          </article>
-          <article className="stat-card">
-            <div className="stat-icon yellow"><Zap size={18} /></div>
-            <div><span>Approval mode</span><strong className="stat-mode">{mode === "auto" ? "Auto" : mode === "manual" ? "Manual" : "Smart"}</strong></div>
-            <small>Change it any time</small>
-          </article>
-          <article className="stat-card">
-            <div className="stat-icon green"><Users size={18} /></div>
-            <div><span>Moderators</span><strong>0</strong></div>
-            <small>Only you have access</small>
-          </article>
-          <article className="stat-card">
-            <div className="stat-icon coral"><MonitorPlay size={18} /></div>
-            <div><span>Overlay</span><strong className="stat-mode">Offline</strong></div>
-            <small>Not connected yet</small>
-          </article>
-        </section>
+        {channelError && <div className="form-error page-error" role="alert">{channelError}</div>}
+        {inviteError && <div className="form-error page-error" role="alert">{inviteError}</div>}
 
-        <section className="workspace-grid">
-          <article className="panel queue-panel">
+        <section className="channel-layout">
+          <aside className="channel-sidebar panel">
             <div className="panel-heading">
-              <div>
-                <div className="eyebrow">INCOMING MEDIA</div>
-                <h3>Playback queue <span className="count-pill">0</span></h3>
-              </div>
-              <button className="quiet-button" type="button" disabled>
-                Queue options <Settings2 size={15} />
-              </button>
+              <div><div className="eyebrow">YOUR CHANNELS</div><h3>Spaces <span className="count-pill">{channels.length}</span></h3></div>
             </div>
-
-            <div className="queue-empty">
-              <div className="empty-illustration">
-                <div className="empty-orbit orbit-one" />
-                <div className="empty-orbit orbit-two" />
-                <div className="empty-screen"><Video size={26} /></div>
-                <span className="float-icon float-image"><Image size={16} /></span>
-                <span className="float-icon float-audio"><Headphones size={16} /></span>
-              </div>
-              <h4>Nothing in the queue</h4>
-              <p>When viewers send a message or media link, it will show up here.</p>
-              <span className="empty-hint"><Radio size={14} /> Waiting for the first submission</span>
+            <div className="channel-list">
+              {loadingChannels ? <p className="muted-empty">Loading channels…</p> : channels.length === 0 ? (
+                <div className="muted-empty">You haven't created a channel yet.</div>
+              ) : channels.map((channel) => (
+                <button key={channel.id} type="button" className={selectedSlug === channel.slug ? "channel-choice active" : "channel-choice"} onClick={() => setSelectedSlug(channel.slug)}>
+                  <span className="channel-choice-mark"><Radio size={16} /></span>
+                  <span className="channel-choice-text"><strong>{channel.displayName}</strong><small>/{channel.slug}</small></span>
+                  {channel.role === "owner" ? <span className="role-mini">Owner</span> : <span className="role-mini">Mod</span>}
+                </button>
+              ))}
             </div>
-
-            <div className="queue-footer">
-              <span><ShieldCheck size={15} /> Submissions are checked before playback.</span>
-              <button type="button" className="text-button" disabled>Open overlay <ArrowRight size={15} /></button>
+            <div className="create-channel">
+              <div className="eyebrow">NEW SPACE</div>
+              <form onSubmit={createChannel}>
+                <label>Channel name<input value={channelName} onChange={(event) => setChannelName(event.target.value)} placeholder="My stream" maxLength={80} required /></label>
+                <label>Public URL slug<div className="slug-input"><span>/</span><input value={channelSlug} onChange={(event) => setChannelSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="my-stream" minLength={3} maxLength={48} pattern="[a-z0-9]+(-[a-z0-9]+)*" required /></div></label>
+                <button className="primary-button full-button" type="submit" disabled={creatingChannel || !channelName.trim() || channelSlug.length < 3}>
+                  <Plus size={16} /> {creatingChannel ? "Creating…" : "Create channel"}
+                </button>
+              </form>
             </div>
-          </article>
-
-          <aside className="right-column">
-            <article className="panel moderation-panel">
-              <div className="panel-heading compact">
-                <div>
-                  <div className="eyebrow">QUEUE BEHAVIOR</div>
-                  <h3>Moderation mode</h3>
-                </div>
-                <span className="setting-mark"><Settings2 size={17} /></span>
-              </div>
-              <p className="panel-copy">Choose how new submissions enter your queue.</p>
-
-              <div className="mode-list">
-                <button
-                  type="button"
-                  className={mode === "auto" ? "mode-option selected" : "mode-option"}
-                  aria-pressed={mode === "auto"}
-                  onClick={() => setMode("auto")}
-                >
-                  <span className="mode-icon auto"><Zap size={17} /></span>
-                  <span className="mode-text"><strong>Auto-approve</strong><small>Send valid items straight to queue</small></span>
-                  <span className="radio-mark" />
-                </button>
-                <button
-                  type="button"
-                  className={mode === "manual" ? "mode-option selected" : "mode-option"}
-                  aria-pressed={mode === "manual"}
-                  onClick={() => setMode("manual")}
-                >
-                  <span className="mode-icon manual"><ShieldCheck size={17} /></span>
-                  <span className="mode-text"><strong>Manual review</strong><small>Moderator approval required</small></span>
-                  <span className="radio-mark" />
-                </button>
-                <button
-                  type="button"
-                  className={mode === "smart" ? "mode-option selected" : "mode-option"}
-                  aria-pressed={mode === "smart"}
-                  onClick={() => setMode("smart")}
-                >
-                  <span className="mode-icon smart"><Sparkles size={17} /></span>
-                  <span className="mode-text"><strong>Smart moderation</strong><small>Review items matching your rules</small></span>
-                  <span className="radio-mark" />
-                </button>
-              </div>
-              <p className="mode-description">{modeDescriptions[mode]}</p>
-              <span className="local-state-note">Preview only. This choice is not saved yet.</span>
-            </article>
-
-            <article className="tip-card">
-              <div className="tip-icon"><CircleHelp size={18} /></div>
-              <div>
-                <strong>Let a moderator take the wheel</strong>
-                <p>Invite someone you trust to review the queue while you keep playing.</p>
-                <button type="button" className="tip-link" disabled>Moderator access coming next <ArrowRight size={14} /></button>
-              </div>
-            </article>
           </aside>
+
+          <section className="channel-content">
+            {!selectedChannel ? (
+              <div className="panel no-channel">
+                <div className="no-channel-icon"><Radio size={26} /></div>
+                <h3>Start with a channel</h3>
+                <p>Create a space for your stream. You'll get a public viewer link and a place to manage moderators.</p>
+              </div>
+            ) : activeTab === "overview" ? (
+              <>
+                <article className="panel channel-summary">
+                  <div className="channel-summary-top">
+                    <div className="channel-avatar"><Radio size={24} /></div>
+                    <div className="channel-summary-title"><span className="eyebrow">SELECTED CHANNEL</span><h3>{selectedChannel.displayName}</h3><span className="channel-url">/{selectedChannel.slug}</span></div>
+                    <span className={selectedChannel.role === "owner" ? "role-tag owner" : "role-tag"}>{selectedChannel.role}</span>
+                  </div>
+                  <div className="viewer-link-box">
+                    <div><span className="field-label">VIEWER SUBMISSION LINK</span><strong>{window.location.origin}/share/{selectedChannel.slug}</strong></div>
+                    <button type="button" className="quiet-button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/share/${selectedChannel.slug}`)}><Copy size={15} /> Copy</button>
+                  </div>
+                </article>
+                <div className="feature-grid">
+                  <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Validated submissions will join the queue automatically. Manual and smart moderation will be available too.</p></article>
+                  <article className="feature-card"><div className="feature-icon green"><Users size={18} /></div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></article>
+                  <article className="feature-card"><div className="feature-icon yellow"><Headphones size={18} /></div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></article>
+                </div>
+              </>
+            ) : (
+              <article className="panel team-panel">
+                <div className="panel-heading">
+                  <div><div className="eyebrow">CHANNEL ACCESS</div><h3>People in {selectedChannel.displayName}</h3></div>
+                  <span className="count-pill">{members.length}</span>
+                </div>
+                {selectedChannel.role === "owner" ? (
+                  <div className="invite-create-row">
+                    <div><strong>Invite a moderator</strong><span>Generate a private, one-time link that expires in 48 hours.</span></div>
+                    <button className="primary-button" type="button" onClick={createInvitation}><Plus size={16} /> Create invite</button>
+                  </div>
+                ) : <div className="moderator-note"><Shield size={16} /> You have moderator access. Only the channel owner can invite or remove members.</div>}
+
+                {inviteUrl && (
+                  <div className="invite-result">
+                    <div className="invite-result-icon"><CheckCircle2 size={18} /></div>
+                    <div className="invite-result-content"><strong>Invitation link ready</strong><span>Expires {new Date(inviteExpiry).toLocaleString()}</span><code>{inviteUrl}</code></div>
+                    <button className="quiet-button" type="button" onClick={copyInvitation}>{copyState ? <Check size={15} /> : <Copy size={15} />}{copyState ? "Copied" : "Copy link"}</button>
+                  </div>
+                )}
+
+                <div className="member-list">
+                  {loadingMembers ? <div className="muted-empty">Loading members…</div> : members.map((member) => (
+                    <div className="member-row" key={member.id}>
+                      <span className="member-avatar">{member.image ? <img src={member.image} alt="" /> : member.name.slice(0, 1).toUpperCase()}</span>
+                      <div className="member-details"><strong>{member.name}</strong><span>{member.email}</span></div>
+                      <span className={member.role === "owner" ? "role-tag owner" : "role-tag"}>{member.role}</span>
+                      {selectedChannel.role === "owner" && member.role === "moderator" && <button type="button" className="remove-button" onClick={() => removeMember(member)} aria-label={`Remove ${member.name}`} title="Remove moderator"><X size={16} /></button>}
+                    </div>
+                  ))}
+                  {!loadingMembers && members.length === 0 && <div className="muted-empty">No members found.</div>}
+                </div>
+                <div className="team-footnote"><ShieldCheck size={15} /> Invitation links are bearer secrets. Share them only with people you trust.</div>
+              </article>
+            )}
+          </section>
         </section>
 
         <footer className="page-footer">
           <span>kotacet <span className="footer-separator">/</span> Free interaction for livestreams</span>
-          <span>Early build <span className="footer-separator">·</span> Built to be self-hosted</span>
+          <span>Self-hostable <span className="footer-separator">·</span> GPL-3.0</span>
         </footer>
       </main>
     </div>

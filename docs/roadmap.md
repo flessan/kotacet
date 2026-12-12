@@ -16,10 +16,14 @@
 - [x] Add signed-in account and channel membership lookup endpoint.
 - [x] Add channel creation with owner membership and default settings.
 - [x] Add public channel metadata endpoint.
-- [ ] Add authenticated sign-up/sign-in UI.
-- [ ] Add role-based channel permission middleware and tests.
-- [ ] Add secure moderator invitations.
+- [x] Add sign-in and sign-up UI.
+- [x] Add owner/moderator channel membership checks.
+- [x] Add one-time moderator invitation links with hashed tokens and expiry.
+- [x] Add owner-only moderator removal.
+- [ ] Add end-to-end authentication and channel tests against PostgreSQL.
+- [ ] Add email verification and password reset configuration.
 - [ ] Add channel settings update endpoints and UI.
+- [ ] Add invitation revocation UI.
 
 ## Phase 3: viewer submissions
 
@@ -59,3 +63,4 @@
 - [ ] Support standard PostgreSQL without Neon-specific services.
 - [ ] Add environment validation and migration commands.
 - [ ] Write a backup, upgrade, and uninstall guide.
+- [ ] Verify clean template creation from GitHub's use-template flow.

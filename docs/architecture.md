@@ -18,6 +18,23 @@ Application rules, validation, permissions, queue transitions, and provider inte
 
 The overlay must remain usable as a normal browser page. Desktop window placement, transparency, and click-through are operating-system/browser configuration concerns, not application requirements.
 
+## Identity and channel ownership
+
+- Better Auth owns email/password identities and sessions.
+- A user can own or moderate multiple channels.
+- The first channel creator receives the `owner` role.
+- Channel membership is always scoped by channel ID and authenticated user ID.
+- Only owners can create moderator invitations or remove channel members.
+- Moderators can view channel members, but do not receive owner-level account or configuration privileges.
+
+Moderator invitations are bearer links:
+- Generate at least 256 bits of cryptographically random token material.
+- Store only a SHA-256 token hash in PostgreSQL.
+- Expire after 48 hours.
+- Accept once, only while signed in.
+- Anyone holding the unexpired link can claim it. The UI must tell owners to share it privately.
+- Never log or return the stored token hash.
+
 ## Queue lifecycle
 
 Planned state machine:

@@ -27,7 +27,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 | `/moderate/:channel` | Moderator queue and actions |
 | `/overlay/:channel` | Minimal browser playback window |
 
-The current studio is an early UI preview. The API includes Better Auth endpoints, signed-in account lookup, and basic channel creation/lookup. Anonymous submissions, playback, media providers, and moderator invitations are not implemented yet.
+The current studio includes email/password authentication, channel creation, member listing, and one-time moderator invitation links. Anonymous submissions, moderator queue actions, playback, media providers, and cleanup are not implemented yet.
 
 ## Stack
 
@@ -94,8 +94,12 @@ The Node.js API entry point is available with `pnpm dev:api:node`. For Cloudflar
 | GET | `/api/me` | Signed-in user |
 | POST | `/api/channels` | Signed-in user |
 | GET | `/api/channels/:slug` | Public channel metadata |
+| GET | `/api/channels/:slug/members` | Channel owner/moderator |
+| POST | `/api/channels/:slug/invitations` | Channel owner |
+| POST | `/api/invitations/accept` | Signed-in invitee |
+| DELETE | `/api/channels/:slug/members/:memberId` | Channel owner |
 
-Channel creation requires a unique slug and display name. The creator is added as the channel owner. Moderator invitations and channel settings UI are planned.
+Channel creation requires a unique slug and display name. The creator is added as the channel owner. Owners can create one-time moderator invitation links that expire after 48 hours and remove moderator memberships. Invitation links are bearer secrets: anyone holding one can claim it once, so share them privately.
 
 ## Media and privacy notes
 
