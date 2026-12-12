@@ -44,6 +44,7 @@
 - [x] Add channel-scoped queue listing and approve/reject/start/complete actions.
 - [x] Record moderator actions with actor and status transitions.
 - [x] Add a public now-playing endpoint for the streamer overlay.
+- [x] Add Cloudflare Cron cleanup and a Node.js cleanup command.
 - [ ] Add Cloudflare Durable Object realtime adapter.
 - [ ] Add Node.js WebSocket adapter for self-hosting.
 - [x] Add moderator queue controls.

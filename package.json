@@ -13,7 +13,8 @@
     "typecheck": "pnpm --recursive --if-present typecheck",
     "db:generate": "pnpm --filter @kotacet/database db:generate",
     "db:migrate": "pnpm --filter @kotacet/database db:migrate",
-    "db:push": "pnpm --filter @kotacet/database db:push"
+    "db:push": "pnpm --filter @kotacet/database db:push",
+    "cleanup": "pnpm --filter @kotacet/api cleanup"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

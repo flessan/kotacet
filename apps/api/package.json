@@ -8,7 +8,8 @@
     "dev:node": "node --watch --env-file=../../.env --import tsx src/server.ts",
     "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cleanup": "node --env-file=../../.env --import tsx src/cleanup-cli.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.30",

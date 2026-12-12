@@ -27,7 +27,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 | `/moderate/:channel` | Moderator queue and actions |
 | `/overlay/:channel` | Minimal browser playback window |
 
-The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. The `/overlay/:channel` page reads the current playing item, supports direct images/videos, YouTube/Twitch embeds where valid, and browser speech for text submissions. Temporary upload providers and scheduled cleanup are still pending.
+The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. The `/overlay/:channel` page reads the current playing item, supports direct images/videos, YouTube/Twitch embeds where valid, and browser speech for text submissions. Temporary upload providers and realtime transport are still pending.
 
 ## Stack
 
@@ -73,6 +73,7 @@ Set these values in `.env`:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `DATABASE_DRIVER`: optional. The Node server defaults to `node-postgres`; Cloudflare Workers default to `neon-http`.
 - `BETTER_AUTH_SECRET`: at least 32 random characters. Keep it private.
+- `DATABASE_DRIVER`: optional. Use `node-postgres` on self-hosted Node or `neon-http` when running cleanup against Neon.
 - `BETTER_AUTH_URL`: canonical API/auth origin.
 - `WEB_ORIGIN`: frontend origin.
 - `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
@@ -83,7 +84,7 @@ For local development, run PostgreSQL locally or use a Neon development database
 pnpm db:push
 ```
 
-For a production database, generate and review versioned migrations, commit the generated `packages/database/migrations` files, then apply them with `pnpm db:migrate`. Avoid using schema push as a production upgrade strategy.
+For a production database, generate and review versioned migrations, commit the generated `packages/database/migrations` files, then apply them with `pnpm db:migrate`. Avoid using schema push as a production upgrade strategy. To remove records whose retention deadline has passed, run `pnpm cleanup`; schedule it every 15 minutes on self-hosted installations.
 
 The Node.js API entry point is available with `pnpm dev:api:node`; it loads the root `.env` file and uses the standard `pg` driver, so any compatible PostgreSQL server can be used. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars; the Worker defaults to Neon HTTP.
 
@@ -117,7 +118,7 @@ Channel creation requires a unique slug and display name. The creator is added a
 
 Kotacet stores submission metadata and URLs, not media binaries. Temporary file hosting is an optional provider integration and must be explicit to the viewer. A provider's expiry or delete API is outside Kotacet's control; the app must report provider guarantees accurately.
 
-When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. The scheduled cleanup worker is not implemented yet, so those rows remain in PostgreSQL until cleanup is added. After deletion is implemented, database backups, provider retention, browser caches, and third-party embeds may still have separate retention behavior. Do not describe those as instantly erased.
+When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. Cloudflare Workers run cleanup every 15 minutes through a Cron Trigger. On a self-hosted Node.js instance, schedule `pnpm cleanup` with the host's cron service. Deleting a row does not instantly erase database backups, browser caches, or third-party provider copies. Do not describe those as instantly erased.
 
 Only allowlisted social providers should be embedded. Do not fetch arbitrary viewer URLs from the API server. Direct media playback should happen in the viewer's browser, with URL validation and restrictive content policies.
 

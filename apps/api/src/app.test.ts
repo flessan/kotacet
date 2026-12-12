@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "./app";
+import { cleanupExpiredData } from "./cleanup";
 import { closeDbPools } from "./db";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -169,6 +170,13 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       "http://localhost:8787/api/channels/" + channelSlug + "/now-playing",
     );
     expect((await emptyPlayback.json() as { item: unknown }).item).toBeNull();
+
+    const cleanup = await cleanupExpiredData(
+      databaseUrl as string,
+      "node-postgres",
+      new Date(Date.now() + 25 * 60 * 60 * 1000),
+    );
+    expect(cleanup.deletedSubmissions).toContain(created.submission.id);
   });
 
   it("routes manual submissions through review and records moderator actions", async () => {
