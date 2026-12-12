@@ -114,10 +114,18 @@ jobs:
           for attempt in $(seq 1 45); do
             if curl --fail --silent http://127.0.0.1:8080/ >/dev/null && curl --fail --silent http://127.0.0.1:8080/api/health; then
               echo "Kotacet web and API are reachable through Caddy."
-              exit 0
+              break
             fi
             sleep 2
           done
+          html_headers=$(curl --fail --silent --head http://127.0.0.1:8080/)
+          api_headers=$(curl --fail --silent --head http://127.0.0.1:8080/api/health)
+          echo "$html_headers" | grep -qi '^content-security-policy:'
+          echo "$html_headers" | grep -qi '^x-content-type-options: nosniff'
+          echo "$html_headers" | grep -qi '^x-frame-options: DENY'
+          echo "$api_headers" | grep -qi '^x-content-type-options: nosniff'
+          echo "$api_headers" | grep -qi '^referrer-policy: strict-origin-when-cross-origin'
+          echo "Caddy security headers are present on the web app and API."
           docker compose --env-file .env.docker.ci ps
           docker compose --env-file .env.docker.ci logs --no-color
           exit 1

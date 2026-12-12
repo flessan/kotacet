@@ -89,7 +89,7 @@ Provider adapters must declare their size, media, expiry, and deletion capabilit
 - Temporary uploads require channel-owner opt-in, a 25 MiB cap, and approved image/video extensions only; active HTML/SVG formats are excluded.
 - Kotacet never fetches arbitrary viewer URLs from the API server.
 - Never proxy arbitrary viewer URLs from the API. This avoids turning the application into an SSRF proxy.
-- Use a Content Security Policy and restrictive iframe permissions.
+- Apply CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, HSTS, and a restrictive `Permissions-Policy` at the static hosting/reverse-proxy layer. The CSP allows scripts only from the app, Instagram, and X, with frames limited to the supported player/widget hosts.
 - Cleanup removes application records and external files only when a supported provider deletion operation is available.
 
 ## Free-tier deployment

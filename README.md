@@ -133,7 +133,7 @@ Kotacet stores submission metadata and URLs, not media binaries. Optional local-
 
 When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. Cloudflare Workers run cleanup every 15 minutes through a Cron Trigger. On a self-hosted Node.js instance, schedule `pnpm cleanup` with the host's cron service. Deleting a row does not instantly erase database backups, browser caches, or third-party provider copies. Do not describe those as instantly erased.
 
-Only allowlisted social providers are embedded. Kotacet supports YouTube, Twitch, TikTok's official Player, Instagram's official embed widget, and X's official post widget. Instagram/X require public embeddable posts; platform privacy settings, deletions, availability, and browser blocking may prevent playback, in which case Kotacet shows the source link. Do not fetch arbitrary viewer URLs from the API server. Direct media playback happens in the viewer's browser, with URL validation.
+Security headers include a Content Security Policy, frame restrictions, MIME sniffing protection, and a restrictive Permissions Policy. Only allowlisted social providers are embedded. Kotacet supports YouTube, Twitch, TikTok's official Player, Instagram's official embed widget, and X's official post widget. Instagram/X require public embeddable posts; platform privacy settings, deletions, availability, and browser blocking may prevent playback, in which case Kotacet shows the source link. Do not fetch arbitrary viewer URLs from the API server. Direct media playback happens in the viewer's browser, with URL validation.
 
 ## GitHub Actions
 

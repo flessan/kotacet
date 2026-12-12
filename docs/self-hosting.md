@@ -93,6 +93,7 @@ docker compose --env-file .env.docker down -v
 
 ## Notes
 
+- Caddy sends CSP and browser security headers for the web app and API. It includes HSTS for domains accessed over HTTPS; configure a TLS-terminating reverse proxy or Caddy certificate before exposing the service publicly.
 - The Compose stack is a single-instance deployment. Its Node WebSocket hub is in-memory and does not support horizontal scaling or multiple API replicas.
 - Studio and the overlay use WebSocket notifications with a 30-second fallback refresh. Keep one API instance unless you configure a shared realtime adapter.
 - Media binaries are not stored by Kotacet. Optional uploads are relayed to Uguu, limited to 25 MiB, and expire after about three hours. Uguu may retain filename/hash/upload-IP metadata until expiry. Direct media playback depends on the viewer's browser and the media host's availability.
