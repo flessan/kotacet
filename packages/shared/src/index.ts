@@ -179,6 +179,87 @@ export function findSmartModerationMatch(
   return null;
 }
 
+
+export const createBlockedItemSchema = z.object({
+  type: z.enum(["term", "domain", "url"]),
+  value: z.string().trim().min(1).max(512),
+}).superRefine((item, context) => {
+  if (item.type === "term" && item.value.length > 128) {
+    context.addIssue({ code: "custom", path: ["value"], message: "Blocked terms are limited to 128 characters." });
+  }
+
+  if (item.type === "domain") {
+    const domain = item.value.toLowerCase().replace(/\.$/, "");
+    const labels = domain.split(".");
+    const valid = !domain.includes("/") && !domain.includes(":") &&
+      labels.length >= 2 &&
+      labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+    if (!valid) {
+      context.addIssue({ code: "custom", path: ["value"], message: "Use a hostname only, without a scheme, port, or path." });
+    }
+  }
+
+  if (item.type === "url") {
+    try {
+      const url = new URL(item.value);
+      if (url.protocol !== "https:" || url.username || url.password) {
+        context.addIssue({ code: "custom", path: ["value"], message: "Blocked URLs must use HTTPS and contain no embedded credentials." });
+      }
+    } catch {
+      context.addIssue({ code: "custom", path: ["value"], message: "Enter a valid HTTPS URL." });
+    }
+  }
+}).transform((item) => ({
+  type: item.type,
+  value: item.type === "term"
+    ? item.value.normalize("NFKC").toLocaleLowerCase()
+    : item.type === "domain"
+      ? item.value.toLowerCase().replace(/\.$/, "")
+      : new URL(item.value).toString(),
+}));
+
+export type CreateBlockedItemInput = z.infer<typeof createBlockedItemSchema>;
+
+export type BlockedItemMatch = {
+  type: "term" | "domain" | "url";
+  value: string;
+};
+
+export function findBlockedItemMatch(
+  input: { message: string; url?: string },
+  items: Array<{ type: "term" | "domain" | "url"; value: string }>,
+): BlockedItemMatch | null {
+  for (const item of items) {
+    if (item.type === "term") {
+      const match = findSmartModerationMatch(
+        { message: input.message },
+        { blockedTerms: [item.value], blockedDomains: [] },
+      );
+      if (match) return { type: "term", value: item.value };
+    }
+
+    if (item.type === "domain" && input.url) {
+      const match = findSmartModerationMatch(
+        { message: "", url: input.url },
+        { blockedTerms: [], blockedDomains: [item.value] },
+      );
+      if (match) return { type: "domain", value: item.value };
+    }
+
+    if (item.type === "url" && input.url) {
+      try {
+        if (new URL(input.url).toString() === new URL(item.value).toString()) {
+          return { type: "url", value: item.value };
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return null;
+}
+
 export const updateChannelSettingsSchema = z.object({
   moderationMode: moderationModeSchema.optional(),
   allowText: z.boolean().optional(),

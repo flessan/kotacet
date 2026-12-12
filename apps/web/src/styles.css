@@ -440,3 +440,5 @@ input:focus { border-color: #89b8e1; box-shadow: 0 0 0 3px rgba(70, 141, 203, .1
   .audit-event-row { align-items: flex-start; flex-wrap: wrap; }
   .audit-event-row time { width: 100%; padding-left: 38px; text-align: left; }
 }
+
+.blocklist-add-form .quiet-button { min-height: 36px; align-self: end; white-space: nowrap; }

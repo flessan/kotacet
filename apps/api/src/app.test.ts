@@ -323,6 +323,157 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     }));
   });
 
+
+  it("enforces owner-managed blocklist rules in auto mode", async () => {
+    const modeResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ moderationMode: "auto" }),
+      },
+    );
+    expect(modeResponse.status).toBe(200);
+
+    const createBlock = (type: "term" | "domain" | "url", value: string) =>
+      app.request(
+        "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items",
+        {
+          method: "POST",
+          headers: { cookie, "content-type": "application/json" },
+          body: JSON.stringify({ type, value }),
+        },
+      );
+
+    const termResponse = await createBlock("term", "spam phrase");
+    expect(termResponse.status).toBe(201);
+    const termItem = await termResponse.json() as { item: { id: string; value: string } };
+    expect(termItem.item.value).toBe("spam phrase");
+
+    expect((await createBlock("term", "spam phrase")).status).toBe(409);
+    expect((await createBlock("domain", "https://bad.example/path")).status).toBe(400);
+
+    const domainResponse = await createBlock("domain", "blocked.example");
+    expect(domainResponse.status).toBe(201);
+    const domainItem = await domainResponse.json() as { item: { id: string; value: string } };
+
+    const exactUrl = "https://example.com/blocked.png";
+    const urlResponse = await createBlock("url", exactUrl);
+    expect(urlResponse.status).toBe(201);
+    const urlItem = await urlResponse.json() as { item: { id: string; value: string } };
+
+    const moderatorCookie = await signUpAndGetCookie("blocklist-moderator");
+    const inviteResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/invitations",
+      { method: "POST", headers: { cookie, origin } },
+    );
+    const invite = await inviteResponse.json() as { invitationUrl: string };
+    const token = new URL(invite.invitationUrl).searchParams.get("invite");
+    const acceptResponse = await app.request(
+      "http://localhost:8787/api/invitations/accept",
+      {
+        method: "POST",
+        headers: { cookie: moderatorCookie, origin, "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      },
+    );
+    expect(acceptResponse.status).toBe(200);
+
+    const readResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items",
+      { headers: { cookie: moderatorCookie } },
+    );
+    expect(readResponse.status).toBe(200);
+    expect((await readResponse.json() as { items: unknown[] }).items).toHaveLength(3);
+
+    const forbiddenCreate = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items",
+      {
+        method: "POST",
+        headers: { cookie: moderatorCookie, "content-type": "application/json" },
+        body: JSON.stringify({ type: "term", value: "not allowed" }),
+      },
+    );
+    expect(forbiddenCreate.status).toBe(403);
+
+    const forbiddenDelete = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items/" + termItem.item.id,
+      { method: "DELETE", headers: { cookie: moderatorCookie } },
+    );
+    expect(forbiddenDelete.status).toBe(403);
+
+    const send = (ip: string, payload: { viewerName: string; message: string; url?: string }) =>
+      app.request(
+        "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-real-ip": ip },
+          body: JSON.stringify(payload),
+        },
+      );
+
+    const termSubmission = await send("198.51.100.61", {
+      viewerName: "blocked-term",
+      message: "A SPAM PHRASE is here",
+    });
+    const termPayload = await termSubmission.json() as { submission: Record<string, unknown> };
+    expect(termSubmission.status).toBe(201);
+    expect(termPayload.submission.status).toBe("pending_review");
+    expect(termPayload.submission).not.toHaveProperty("moderationReason");
+
+    const domainSubmission = await send("198.51.100.62", {
+      viewerName: "blocked-domain",
+      message: "This link is blocked",
+      url: "https://cdn.blocked.example/image.png",
+    });
+    expect(domainSubmission.status).toBe(201);
+    expect((await domainSubmission.json()).submission.status).toBe("pending_review");
+
+    const urlSubmission = await send("198.51.100.63", {
+      viewerName: "blocked-url",
+      message: "This exact URL is blocked",
+      url: exactUrl,
+    });
+    expect(urlSubmission.status).toBe(201);
+    expect((await urlSubmission.json()).submission.status).toBe("pending_review");
+
+    const cleanSubmission = await send("198.51.100.64", {
+      viewerName: "clean-item",
+      message: "This should auto queue",
+    });
+    expect(cleanSubmission.status).toBe(201);
+    expect((await cleanSubmission.json()).submission.status).toBe("queued");
+
+    const removeResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items/" + termItem.item.id,
+      { method: "DELETE", headers: { cookie } },
+    );
+    expect(removeResponse.status).toBe(200);
+
+    const allowedAgain = await send("198.51.100.65", {
+      viewerName: "unblocked-term",
+      message: "A spam phrase is allowed now",
+    });
+    expect(allowedAgain.status).toBe(201);
+    expect((await allowedAgain.json()).submission.status).toBe("queued");
+
+    const auditResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/audit",
+      { headers: { cookie } },
+    );
+    const audit = await auditResponse.json() as { events: Array<{ action: string }> };
+    expect(audit.events.map((event) => event.action)).toContain("blocked_item.created");
+    expect(audit.events.map((event) => event.action)).toContain("blocked_item.deleted");
+
+    const remaining = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/blocked-items",
+      { headers: { cookie } },
+    );
+    expect((await remaining.json() as { items: unknown[] }).items).toHaveLength(2);
+    expect(domainItem.item.value).toBe("blocked.example");
+    expect(urlItem.item.value).toBe(exactUrl);
+  });
+
   it("routes manual submissions through review and records moderator actions", async () => {
     const settingsResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/settings",

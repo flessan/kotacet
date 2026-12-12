@@ -85,6 +85,7 @@ Provider adapters must declare their size, media, expiry, and deletion capabilit
 - Public submission endpoints are anonymous but rate-limited to five submissions per visitor per minute per channel. Visitor identifiers are HMAC hashes and are never stored as raw IP addresses.
 - Owner and moderator routes require authenticated sessions and channel-scoped permissions.
 - Moderator permissions do not include owner account changes or secret management.
+- The owner-managed blocklist accepts words/phrases, hostnames (including subdomains), and exact HTTPS URLs. A match forces moderator review even in Auto mode. Each channel is limited to 200 blocklist items; moderators can read but not edit the list.
 - Channel members can read a bounded audit trail; only owners can revoke pending invitations. Audit records keep action names, actor IDs, and safe metadata, never invitation bearer tokens.
 - Direct media URLs must use HTTPS and point to supported image/video extensions. Social embeds use an explicit host allowlist.
 - Temporary uploads require channel-owner opt-in, a 25 MiB cap, and approved image/video extensions only; active HTML/SVG formats are excluded.

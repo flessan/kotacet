@@ -43,6 +43,12 @@ type PublicChannel = {
   allowTemporaryUploads: boolean;
   maxMessageLength: number;
 };
+type BlockedItem = {
+  id: string;
+  type: "term" | "domain" | "url";
+  value: string;
+  createdAt: string;
+};
 type PendingInvitation = {
   id: string;
   createdAt: string;
@@ -743,6 +749,13 @@ function WorkspaceApp() {
   const [queueError, setQueueError] = useState("");
   const [queueActionId, setQueueActionId] = useState("");
   const [channelSettings, setChannelSettings] = useState<ChannelSettings | null>(null);
+  const [blockedItems, setBlockedItems] = useState<BlockedItem[]>([]);
+  const [blockedItemType, setBlockedItemType] = useState<BlockedItem["type"]>("term");
+  const [blockedItemValue, setBlockedItemValue] = useState("");
+  const [loadingBlockedItems, setLoadingBlockedItems] = useState(false);
+  const [savingBlockedItem, setSavingBlockedItem] = useState(false);
+  const [removingBlockedItemId, setRemovingBlockedItemId] = useState("");
+  const [blockedItemsError, setBlockedItemsError] = useState("");
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -839,6 +852,65 @@ function WorkspaceApp() {
     }
   }
 
+
+  async function refreshBlockedItems(slug: string) {
+    setLoadingBlockedItems(true);
+    setBlockedItemsError("");
+    try {
+      const result = await apiRequest<{ items: BlockedItem[] }>(
+        "/api/channels/" + encodeURIComponent(slug) + "/blocked-items",
+      );
+      setBlockedItems(result.items);
+    } catch (cause) {
+      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not load the blocklist.");
+      setBlockedItems([]);
+    } finally {
+      setLoadingBlockedItems(false);
+    }
+  }
+
+  async function addBlockedItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedChannel || selectedChannel.role !== "owner" || !blockedItemValue.trim()) return;
+
+    setSavingBlockedItem(true);
+    setBlockedItemsError("");
+    try {
+      await apiRequest(
+        "/api/channels/" + encodeURIComponent(selectedChannel.slug) + "/blocked-items",
+        {
+          method: "POST",
+          body: JSON.stringify({ type: blockedItemType, value: blockedItemValue.trim() }),
+        },
+      );
+      setBlockedItemValue("");
+      await refreshBlockedItems(selectedChannel.slug);
+      await refreshAudit(selectedChannel.slug);
+    } catch (cause) {
+      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not add this blocklist item.");
+    } finally {
+      setSavingBlockedItem(false);
+    }
+  }
+
+  async function removeBlockedItem(item: BlockedItem) {
+    if (!selectedChannel || selectedChannel.role !== "owner") return;
+    setRemovingBlockedItemId(item.id);
+    setBlockedItemsError("");
+    try {
+      await apiRequest(
+        "/api/channels/" + encodeURIComponent(selectedChannel.slug) + "/blocked-items/" + encodeURIComponent(item.id),
+        { method: "DELETE" },
+      );
+      await refreshBlockedItems(selectedChannel.slug);
+      await refreshAudit(selectedChannel.slug);
+    } catch (cause) {
+      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not remove this blocklist item.");
+    } finally {
+      setRemovingBlockedItemId("");
+    }
+  }
+
   async function saveChannelSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedChannel || selectedChannel.role !== "owner" || !channelSettings) return;
@@ -914,9 +986,11 @@ function WorkspaceApp() {
       void refreshMembers(selectedSlug);
       void refreshQueue(selectedSlug);
       void refreshChannelSettings(selectedSlug);
+      void refreshBlockedItems(selectedSlug);
     } else {
       setQueueItems([]);
       setChannelSettings(null);
+      setBlockedItems([]);
     }
   }, [selectedSlug, currentUser?.id]);
 
@@ -931,6 +1005,7 @@ function WorkspaceApp() {
       const task = activeTab === "queue"
         ? refreshQueue(selectedSlug)
         : refreshChannelSettings(selectedSlug);
+      if (activeTab === "settings") void refreshBlockedItems(selectedSlug);
       void task.finally(() => { refreshing = false; });
     };
 
@@ -1090,7 +1165,7 @@ function WorkspaceApp() {
           <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
           <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button">Queue</button>
           <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
-          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) void refreshChannelSettings(selectedChannel.slug); }} type="button">Settings</button>
+          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button">Settings</button>
         </nav>
         <div className="topbar-right">
           <span className="preview-label"><span className="preview-dot" /> Workspace</span>
@@ -1440,6 +1515,71 @@ function WorkspaceApp() {
                         <p className="settings-note">This is a simple rule filter, not an AI classifier. Matched items remain hidden from playback until a moderator approves them.</p>
                       </section>
                     )}
+
+
+                    <section className="settings-section">
+                      <div className="settings-section-heading">
+                        <div>
+                          <strong>Channel blocklist</strong>
+                          <span>Up to 200 words, domains, or exact HTTPS URLs. Matches go to review, even in Auto mode.</span>
+                        </div>
+                        <span className="count-pill">{blockedItems.length}</span>
+                      </div>
+                      {blockedItemsError && <div className="form-error" role="alert">{blockedItemsError}</div>}
+                      {selectedChannel.role === "owner" && (
+                        <form className="blocklist-add-form" onSubmit={addBlockedItem}>
+                          <label>
+                            Block type
+                            <select value={blockedItemType} onChange={(event) => setBlockedItemType(event.target.value as BlockedItem["type"])}>
+                              <option value="term">Word or phrase</option>
+                              <option value="domain">Domain and subdomains</option>
+                              <option value="url">Exact HTTPS URL</option>
+                            </select>
+                          </label>
+                          <label className="blocklist-value-field">
+                            Value
+                            <input
+                              value={blockedItemValue}
+                              onChange={(event) => setBlockedItemValue(event.target.value)}
+                              placeholder={blockedItemType === "term" ? "spam phrase" : blockedItemType === "domain" ? "spam.example" : "https://example.com/spam"}
+                              maxLength={512}
+                              required
+                            />
+                          </label>
+                          <button className="quiet-button" type="submit" disabled={savingBlockedItem || !blockedItemValue.trim()}>
+                            {savingBlockedItem ? "Adding…" : "Add block"}
+                          </button>
+                        </form>
+                      )}
+                      {loadingBlockedItems ? (
+                        <div className="muted-empty">Loading blocklist…</div>
+                      ) : blockedItems.length === 0 ? (
+                        <div className="muted-empty">No blocked items yet.</div>
+                      ) : (
+                        <div className="blocked-item-list">
+                          {blockedItems.map((item) => (
+                            <div className="blocked-item-row" key={item.id}>
+                              <span className="blocked-item-type">{item.type}</span>
+                              <strong>{item.value}</strong>
+                              {selectedChannel.role === "owner" && (
+                                <button
+                                  className="remove-button"
+                                  type="button"
+                                  aria-label={"Remove blocked item " + item.value}
+                                  disabled={removingBlockedItemId === item.id}
+                                  onClick={() => void removeBlockedItem(item)}
+                                >
+                                  {removingBlockedItemId === item.id ? "…" : <X size={15} />}
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {selectedChannel.role !== "owner" && (
+                        <p className="settings-note">Only the channel owner can change the blocklist.</p>
+                      )}
+                    </section>
 
                     <section className="settings-section">
                       <div className="settings-section-heading">

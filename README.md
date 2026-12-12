@@ -112,6 +112,9 @@ Open `http://localhost:8080`. The API applies committed Drizzle migrations befor
 | GET | `/api/channels/:slug/now-playing` | Public current overlay item |
 | GET | `/api/channels/:slug/settings` | Channel owner/moderator read access |
 | PATCH | `/api/channels/:slug/settings` | Channel owner only |
+| GET | `/api/channels/:slug/blocked-items` | Channel owner/moderator |
+| POST | `/api/channels/:slug/blocked-items` | Channel owner only |
+| DELETE | `/api/channels/:slug/blocked-items/:itemId` | Channel owner only |
 | POST | `/api/channels/:slug/uploads` | Anonymous temporary file upload (owner opt-in) |
 | POST | `/api/channels/:slug/submissions` | Anonymous viewer submission |
 | GET | `/api/channels/:slug/submissions` | Channel owner/moderator queue |
@@ -143,7 +146,7 @@ The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. 
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, owner-configurable smart moderation, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, and baseline CSP/security headers are in place. Browser-based UI end-to-end tests, public HTTPS deployment verification, advanced abuse controls, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, owner-configurable smart moderation and blocklists, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, baseline CSP/security headers, and browser-based playback E2E tests are in place. Email verification/password reset, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 

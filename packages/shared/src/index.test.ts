@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   classifySubmissionUrl,
+  createBlockedItemSchema,
   createChannelSchema,
   createSubmissionSchema,
+  findBlockedItemMatch,
   findSmartModerationMatch,
   smartModerationRulesSchema,
   moderationActionSchema,
@@ -138,6 +140,48 @@ describe("smart moderation rules", () => {
       blockedTerms: Array.from({ length: 51 }, (_, i) => "term" + i),
       blockedDomains: [],
     }).success).toBe(false);
+  });
+});
+
+describe("channel blocklist", () => {
+  it("normalizes terms and hostnames and accepts HTTPS URL blocks", () => {
+    expect(createBlockedItemSchema.parse({ type: "term", value: " Spoiler " })).toEqual({
+      type: "term",
+      value: "spoiler",
+    });
+    expect(createBlockedItemSchema.parse({ type: "domain", value: "Blocked.Example." })).toEqual({
+      type: "domain",
+      value: "blocked.example",
+    });
+    expect(createBlockedItemSchema.parse({ type: "url", value: "https://example.com/post/1" })).toEqual({
+      type: "url",
+      value: "https://example.com/post/1",
+    });
+  });
+
+  it("rejects invalid domains, unsafe URLs, and long terms", () => {
+    expect(createBlockedItemSchema.safeParse({ type: "domain", value: "https://bad.example/path" }).success).toBe(false);
+    expect(createBlockedItemSchema.safeParse({ type: "domain", value: "bad.example:443" }).success).toBe(false);
+    expect(createBlockedItemSchema.safeParse({ type: "url", value: "http://example.com/a" }).success).toBe(false);
+    expect(createBlockedItemSchema.safeParse({ type: "url", value: "https://user:pass@example.com/a" }).success).toBe(false);
+    expect(createBlockedItemSchema.safeParse({ type: "term", value: "x".repeat(129) }).success).toBe(false);
+  });
+
+  it("matches blocklist terms, domains, and exact URLs", () => {
+    const items = [
+      { type: "term" as const, value: "spam phrase" },
+      { type: "domain" as const, value: "blocked.example" },
+      { type: "url" as const, value: "https://example.com/blocked.png" },
+    ];
+
+    expect(findBlockedItemMatch({ message: "This is a SPAM PHRASE." }, items))
+      .toEqual({ type: "term", value: "spam phrase" });
+    expect(findBlockedItemMatch({ message: "", url: "https://cdn.blocked.example/image.png" }, items))
+      .toEqual({ type: "domain", value: "blocked.example" });
+    expect(findBlockedItemMatch({ message: "", url: "https://example.com/blocked.png" }, items))
+      .toEqual({ type: "url", value: "https://example.com/blocked.png" });
+    expect(findBlockedItemMatch({ message: "clean", url: "https://example.com/other.png" }, items))
+      .toBeNull();
   });
 });
 

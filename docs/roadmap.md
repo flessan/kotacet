@@ -64,7 +64,7 @@
 - [x] Run scheduled deletion of expired submission records.
 - [ ] Use third-party delete APIs only when available.
 - [x] Document Uguu's three-hour expiry and provider metadata handling.
-- [x] Add baseline abuse controls (per-channel rate limits, queue caps, smart rules), CSP, iframe host restrictions, security headers, and an owner/moderator audit log.
+- [x] Add baseline abuse controls (per-channel rate limits, queue caps, smart rules, owner-managed 200-item term/domain/exact-URL blocklist), CSP, iframe host restrictions, security headers, and an owner/moderator audit log.
 - [x] Add Playwright browser E2E for signup, channel creation, anonymous viewer submission, realtime queue, overlay playback, and completion.
 
 ## Phase 7: self-hosted release

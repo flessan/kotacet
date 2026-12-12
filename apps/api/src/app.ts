@@ -5,11 +5,14 @@ import {
   classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
+  createBlockedItemSchema,
+  findBlockedItemMatch,
   findSmartModerationMatch,
   moderationActionSchema,
   updateChannelSettingsSchema,
 } from "@kotacet/shared";
 import {
+  blockedItems,
   channelMembers,
   channelSettings,
   channels,
@@ -570,19 +573,29 @@ app.post("/api/channels/:slug/submissions", async (context) => {
       return context.json({ error: "This channel queue is full. Try again later." }, 429);
     }
 
+    const channelBlocklist = await db
+      .select({ type: blockedItems.type, value: blockedItems.value })
+      .from(blockedItems)
+      .where(eq(blockedItems.channelId, channel.id));
+    const blocklistMatch = findBlockedItemMatch(
+      { message: parsed.data.message, url: parsed.data.url },
+      channelBlocklist,
+    );
     const smartMatch = channel.moderationMode === "smart"
       ? findSmartModerationMatch(
           { message: parsed.data.message, url: parsed.data.url },
           { blockedTerms: channel.blockedTerms, blockedDomains: channel.blockedDomains },
         )
       : null;
-    const status = channel.moderationMode === "auto" ||
-      (channel.moderationMode === "smart" && !smartMatch)
-      ? "queued"
-      : "pending_review";
-    const moderationReason = smartMatch
-      ? "Smart moderation matched a blocked " + smartMatch.type + ": " + smartMatch.value
-      : null;
+    const moderationMatch = blocklistMatch ?? smartMatch;
+    const status = moderationMatch || channel.moderationMode === "manual"
+      ? "pending_review"
+      : "queued";
+    const moderationReason = blocklistMatch
+      ? ("Channel blocklist matched a blocked " + blocklistMatch.type + ": " + blocklistMatch.value.slice(0, 180))
+      : smartMatch
+        ? ("Smart moderation matched a blocked " + smartMatch.type + ": " + smartMatch.value.slice(0, 180))
+        : null;
     const [submission] = await db
       .insert(submissions)
       .values({
@@ -596,6 +609,7 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         moderationReason,
         metadata: {
           moderationMode: channel.moderationMode,
+          blocklistMatch: blocklistMatch ? { type: blocklistMatch.type } : null,
           smartModerationMatch: smartMatch?.type ?? null,
         },
       })
@@ -906,6 +920,126 @@ app.get("/api/channels/:slug/members", async (context) => {
   }
 });
 
+
+
+app.get("/api/channels/:slug/blocked-items", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"));
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const items = await db
+      .select({
+        id: blockedItems.id,
+        type: blockedItems.type,
+        value: blockedItems.value,
+        createdAt: blockedItems.createdAt,
+      })
+      .from(blockedItems)
+      .where(eq(blockedItems.channelId, access.channel.id))
+      .orderBy(asc(blockedItems.createdAt));
+
+    return context.json({ items, canEdit: access.role === "owner" });
+  } catch (error) {
+    console.error("Could not load channel blocklist:", error);
+    return context.json({ error: "Could not load the channel blocklist." }, 500);
+  }
+});
+
+app.post("/api/channels/:slug/blocked-items", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const body = await context.req.json().catch(() => null);
+    const parsed = createBlockedItemSchema.safeParse(body);
+    if (!parsed.success) {
+      return context.json({ error: "Check the blocklist value.", issues: parsed.error.issues }, 400);
+    }
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [total] = await db
+      .select({ total: count() })
+      .from(blockedItems)
+      .where(eq(blockedItems.channelId, access.channel.id));
+    if ((total?.total ?? 0) >= 200) {
+      return context.json({ error: "This channel's blocklist is full (200 items)." }, 429);
+    }
+
+    const [item] = await db
+      .insert(blockedItems)
+      .values({
+        channelId: access.channel.id,
+        type: parsed.data.type,
+        value: parsed.data.value,
+      })
+      .onConflictDoNothing()
+      .returning({
+        id: blockedItems.id,
+        type: blockedItems.type,
+        value: blockedItems.value,
+        createdAt: blockedItems.createdAt,
+      });
+
+    if (!item) return context.json({ error: "That blocklist item already exists." }, 409);
+
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "blocked_item.created",
+        details: { itemId: item.id, type: item.type, value: item.value },
+      });
+    } catch (auditError) {
+      console.error("Could not record blocklist creation:", auditError);
+    }
+
+    await publishChannelEvent(context.env, access.channel.slug, "settings.updated");
+    return context.json({ item }, 201);
+  } catch (error) {
+    console.error("Could not add channel blocklist item:", error);
+    return context.json({ error: "Could not add the blocklist item." }, 500);
+  }
+});
+
+app.delete("/api/channels/:slug/blocked-items/:itemId", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [item] = await db
+      .delete(blockedItems)
+      .where(and(
+        eq(blockedItems.id, context.req.param("itemId")),
+        eq(blockedItems.channelId, access.channel.id),
+      ))
+      .returning({
+        id: blockedItems.id,
+        type: blockedItems.type,
+        value: blockedItems.value,
+      });
+
+    if (!item) return context.json({ error: "Blocklist item not found." }, 404);
+
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: "blocked_item.deleted",
+        details: { itemId: item.id, type: item.type, value: item.value },
+      });
+    } catch (auditError) {
+      console.error("Could not record blocklist removal:", auditError);
+    }
+
+    await publishChannelEvent(context.env, access.channel.slug, "settings.updated");
+    return context.json({ success: true });
+  } catch (error) {
+    console.error("Could not remove channel blocklist item:", error);
+    return context.json({ error: "Could not remove the blocklist item." }, 500);
+  }
+});
 
 app.get("/api/channels/:slug/audit", async (context) => {
   try {
