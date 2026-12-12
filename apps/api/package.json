@@ -10,8 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.30",
     "@hono/node-server": "^1.19.0",
+    "@kotacet/database": "workspace:*",
     "@kotacet/shared": "workspace:*",
+    "@neondatabase/serverless": "^1.2.2",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.9.0"
   },
   "devDependencies": {

@@ -6,14 +6,20 @@
 - [x] Add React/Vite web shell.
 - [x] Add reusable Hono API entry points for Workers and Node.js.
 - [x] Add shared validation types and initial PostgreSQL schema.
-- [ ] Add linting, unit tests, and CI.
+- [x] Add GitHub Actions CI workflow.
+- [ ] Add linting and broader integration tests.
 
 ## Phase 2: identity and channels
 
-- [ ] Add Better Auth for owner and moderator accounts.
-- [ ] Add channel creation and unique public slugs.
-- [ ] Add role-based channel membership.
+- [x] Add Better Auth API handler with email/password authentication.
+- [x] Add Better Auth PostgreSQL schema.
+- [x] Add signed-in account and channel membership lookup endpoint.
+- [x] Add channel creation with owner membership and default settings.
+- [x] Add public channel metadata endpoint.
+- [ ] Add authenticated sign-up/sign-in UI.
+- [ ] Add role-based channel permission middleware and tests.
 - [ ] Add secure moderator invitations.
+- [ ] Add channel settings update endpoints and UI.
 
 ## Phase 3: viewer submissions
 

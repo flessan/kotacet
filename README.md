@@ -25,7 +25,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 | `/moderate/:channel` | Moderator queue and actions |
 | `/overlay/:channel` | Minimal browser playback window |
 
-The current web app is an early UI scaffold. The API currently exposes a health endpoint; authentication, persistence, realtime events, media providers, and playback are part of the roadmap.
+The current studio is an early UI preview. The API includes Better Auth endpoints, signed-in account lookup, and basic channel creation/lookup. Anonymous submissions, playback, media providers, and moderator invitations are not implemented yet.
 
 ## Stack
 
@@ -38,31 +38,62 @@ The current web app is an early UI scaffold. The API currently exposes a health 
 | Self-host runtime | Node.js with Hono's Node adapter |
 | Database | PostgreSQL; Neon is the hosted free-tier default |
 | ORM and migrations | Drizzle ORM and Drizzle Kit |
-| Validation | Zod |
-| Icons | Lucide |
+| Authentication | Better Auth with the Drizzle adapter |
+| Validation and tests | Zod and Vitest |
 
 No paid service is required by the architecture. Free-tier limits still apply and providers may change their terms or quotas.
 
 ## Development
 
-Requirements: Node.js 22 or newer and pnpm.
+Requirements: Node.js 22 or newer and pnpm 10.
 
 ```sh
 pnpm install
+cp .env.example .env
 pnpm dev
 ```
 
 The web app runs on `http://localhost:5173`. The API runs on `http://localhost:8787`. Vite proxies `/api` requests to the API.
 
+Run checks:
+
 ```sh
+pnpm test
 pnpm typecheck
+pnpm db:generate
 pnpm build
-pnpm dev:api:node
 ```
 
-Copy `.env.example` to `.env` when local API/database configuration is needed. Do not commit secrets.
+## Environment
 
-Database migrations and authentication are not wired yet. See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md).
+Set these values in `.env`:
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `BETTER_AUTH_SECRET`: at least 32 random characters. Keep it private.
+- `BETTER_AUTH_URL`: canonical API/auth origin.
+- `WEB_ORIGIN`: frontend origin.
+- `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
+
+For local development, run PostgreSQL locally or use a Neon development database. Apply the generated Drizzle migrations before using authentication and channel endpoints:
+
+```sh
+pnpm db:generate
+pnpm db:migrate
+```
+
+The Node.js API entry point is available with `pnpm dev:api:node`. For Cloudflare development, use `pnpm dev:api` and configure the same variables as Wrangler secrets/vars.
+
+## API endpoints currently available
+
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| GET | `/api/health` | Public |
+| Any | `/api/auth/*` | Better Auth |
+| GET | `/api/me` | Signed-in user |
+| POST | `/api/channels` | Signed-in user |
+| GET | `/api/channels/:slug` | Public channel metadata |
+
+Channel creation requires a unique slug and display name. The creator is added as the channel owner. Moderator invitations and channel settings UI are planned.
 
 ## Media and privacy notes
 
@@ -71,6 +102,14 @@ Kotacet stores submission metadata and URLs, not media binaries. Temporary file 
 A completed submission can be removed from the active database immediately, but database backups, provider retention, browser caches, and third-party embeds may have separate retention behavior. Do not describe those as instantly erased.
 
 Only allowlisted social providers should be embedded. Do not fetch arbitrary viewer URLs from the API server. Direct media playback should happen in the viewer's browser, with URL validation and restrictive content policies.
+
+## GitHub Actions
+
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs dependencies, runs unit tests, typechecks each workspace, generates Drizzle migrations, and builds the applications.
+
+## Template status
+
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. The current repository is a foundation scaffold, not a production-ready streaming service. Wait for the self-hosted setup, migration, auth, media, queue, and cleanup paths to be verified before using it as a production template.
 
 ## License
 

@@ -26,3 +26,16 @@ export const createSubmissionSchema = z.object({
 });
 
 export type CreateSubmissionInput = z.infer<typeof createSubmissionSchema>;
+
+export const createChannelSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3)
+    .max(48)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers, and single hyphens."),
+  displayName: z.string().trim().min(2).max(80),
+});
+
+export type CreateChannelInput = z.infer<typeof createChannelSchema>;

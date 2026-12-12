@@ -1,3 +1,4 @@
+import { user } from "./auth-schema";
 import {
   boolean,
   index,
@@ -51,7 +52,7 @@ export const channelMembers = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
-    userId: varchar("user_id", { length: 128 }).notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
     role: channelRoleEnum("role").default("moderator").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -119,7 +120,7 @@ export const moderationEvents = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
     submissionId: uuid("submission_id").references(() => submissions.id, { onDelete: "set null" }),
-    actorUserId: varchar("actor_user_id", { length: 128 }),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
     action: varchar("action", { length: 40 }).notNull(),
     details: jsonb("details").$type<Record<string, unknown>>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

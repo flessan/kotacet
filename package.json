@@ -2,11 +2,13 @@
   "name": "kotacet",
   "private": true,
   "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
   "scripts": {
     "dev": "pnpm --parallel --filter @kotacet/web --filter @kotacet/api dev",
     "dev:web": "pnpm --filter @kotacet/web dev",
     "dev:api": "pnpm --filter @kotacet/api dev",
     "dev:api:node": "pnpm --filter @kotacet/api dev:node",
+    "test": "pnpm --recursive --if-present test",
     "build": "pnpm --recursive --if-present build",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "db:generate": "pnpm --filter @kotacet/database db:generate",
