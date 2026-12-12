@@ -1,5 +1,7 @@
 # Kotacet
 
+[![CI](https://github.com/flessan/kotacet/actions/workflows/ci.yml/badge.svg)](https://github.com/flessan/kotacet/actions/workflows/ci.yml)
+
 > Free, browser-based media sharing for livestream communities.
 
 Kotacet lets viewers send messages and media links to a streamer without creating an account or making a donation. The streamer keeps a separate browser window open for the live queue, playback, and controls. Trusted moderators can manage the queue while the streamer focuses on the game.
