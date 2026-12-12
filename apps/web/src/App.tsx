@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { authClient } from "./auth-client";
+import { getSocialEmbedUrl, isSupportedScriptEmbed } from "./social-embeds";
 
 type ChannelRole = "owner" | "moderator";
 type Channel = {
@@ -384,56 +385,6 @@ type OverlayItem = {
   startedAt: string | null;
 };
 
-function getSocialEmbedUrl(item: OverlayItem) {
-  if (!item.submittedUrl || item.mediaType !== "social") return null;
-
-  try {
-    const url = new URL(item.submittedUrl);
-    const hostname = url.hostname.toLowerCase();
-
-    if (
-      item.provider === "youtube" &&
-      (hostname === "youtube.com" || hostname.endsWith(".youtube.com") || hostname === "youtu.be")
-    ) {
-      const parts = url.pathname.split("/").filter(Boolean);
-      const videoId =
-        hostname === "youtu.be"
-          ? parts[0]
-          : url.searchParams.get("v") ||
-            (["shorts", "embed", "live"].includes(parts[0] || "") ? parts[1] : undefined);
-
-      if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-        return "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1";
-      }
-    }
-
-    if (item.provider === "twitch") {
-      const parent = window.location.hostname || "localhost";
-      if (hostname === "clips.twitch.tv") {
-        const clip = url.pathname.split("/").filter(Boolean)[0];
-        if (clip && /^[A-Za-z0-9_-]{3,100}$/.test(clip)) {
-          return "https://clips.twitch.tv/embed?clip=" + encodeURIComponent(clip) + "&parent=" + encodeURIComponent(parent);
-        }
-      }
-
-      if (hostname === "twitch.tv" || hostname === "www.twitch.tv") {
-        const parts = url.pathname.split("/").filter(Boolean);
-        if (parts[0] === "videos" && parts[1] && /^\d+$/.test(parts[1])) {
-          return "https://player.twitch.tv/?video=" + parts[1] + "&parent=" + encodeURIComponent(parent);
-        }
-        if (parts[0] && /^[A-Za-z0-9_]{1,25}$/.test(parts[0])) {
-          return "https://player.twitch.tv/?channel=" + encodeURIComponent(parts[0]) + "&parent=" + encodeURIComponent(parent);
-        }
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
-
 function connectChannelRealtime(
   slug: string,
   onEvent: (event: { type: string }) => void,
@@ -486,6 +437,80 @@ function connectChannelRealtime(
     socket?.close(1000, "Page closed");
     socket = null;
   };
+}
+
+
+type ScriptEmbedProvider = "instagram" | "x";
+
+function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider; url: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    root.replaceChildren();
+    const quote = document.createElement("blockquote");
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.textContent = provider === "x" ? "View this post on X" : "View this post on Instagram";
+
+    if (provider === "instagram") {
+      quote.className = "instagram-media";
+      quote.setAttribute("data-instgrm-permalink", url);
+      quote.setAttribute("data-instgrm-version", "14");
+    } else {
+      quote.className = "twitter-tweet";
+      quote.setAttribute("data-dnt", "true");
+    }
+    quote.appendChild(anchor);
+    root.appendChild(quote);
+
+    const scriptUrl = provider === "x"
+      ? "https://platform.x.com/widgets.js"
+      : "https://www.instagram.com/embed.js";
+    const scriptSelector = \`script[data-kotacet-embed="\${provider}"]\`;
+    let script = document.querySelector<HTMLScriptElement>(scriptSelector);
+    const created = !script;
+    if (!script) {
+      script = document.createElement("script");
+      script.async = true;
+      script.src = scriptUrl;
+      script.dataset.kotacetEmbed = provider;
+    }
+
+    let active = true;
+    const processEmbed = () => {
+      if (!active) return;
+      const embedWindow = window as Window & {
+        twttr?: { widgets?: { load?: (root?: Element) => void } };
+        instgrm?: { Embeds?: { process?: () => void } };
+      };
+      if (provider === "x") embedWindow.twttr?.widgets?.load?.(root);
+      else embedWindow.instgrm?.Embeds?.process?.();
+    };
+    const onScriptLoad = () => {
+      if (script) script.dataset.loaded = "true";
+      processEmbed();
+    };
+
+    if (created && script) {
+      script.addEventListener("load", onScriptLoad, { once: true });
+      document.head.appendChild(script);
+    } else if (script?.dataset.loaded === "true") {
+      processEmbed();
+    } else if (script) {
+      script.addEventListener("load", onScriptLoad, { once: true });
+    }
+
+    return () => {
+      active = false;
+      script?.removeEventListener("load", onScriptLoad);
+      root.replaceChildren();
+    };
+  }, [provider, url]);
+
+  return <div className="overlay-script-embed" ref={rootRef} />;
 }
 
 function OverlayPage({ slug }: { slug: string }) {
@@ -571,7 +596,7 @@ function OverlayPage({ slug }: { slug: string }) {
     return () => window.speechSynthesis.cancel();
   }, [item?.id, item?.message, item?.mediaType]);
 
-  const embedUrl = item ? getSocialEmbedUrl(item) : null;
+  const embedUrl = item ? getSocialEmbedUrl(item.provider, item.submittedUrl, window.location.hostname) : null;
 
   return (
     <main className="overlay-page">
@@ -626,7 +651,9 @@ function OverlayPage({ slug }: { slug: string }) {
               </div>
             )}
             {item.mediaType === "social" && item.submittedUrl && (
-              embedUrl ? (
+              isSupportedScriptEmbed(item.provider, item.submittedUrl) ? (
+                <OfficialSocialEmbed provider={item.provider} url={item.submittedUrl} />
+              ) : embedUrl ? (
                 <div className="overlay-embed-wrap">
                   <iframe
                     src={embedUrl}

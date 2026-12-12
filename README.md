@@ -133,7 +133,7 @@ Kotacet stores submission metadata and URLs, not media binaries. Optional local-
 
 When a submission is completed or rejected, Kotacet stores a `purgeAt` deadline based on the channel retention setting. Cloudflare Workers run cleanup every 15 minutes through a Cron Trigger. On a self-hosted Node.js instance, schedule `pnpm cleanup` with the host's cron service. Deleting a row does not instantly erase database backups, browser caches, or third-party provider copies. Do not describe those as instantly erased.
 
-Only allowlisted social providers should be embedded. Do not fetch arbitrary viewer URLs from the API server. Direct media playback should happen in the viewer's browser, with URL validation and restrictive content policies.
+Only allowlisted social providers are embedded. Kotacet supports YouTube, Twitch, TikTok's official Player, Instagram's official embed widget, and X's official post widget. Instagram/X require public embeddable posts; platform privacy settings, deletions, availability, and browser blocking may prevent playback, in which case Kotacet shows the source link. Do not fetch arbitrary viewer URLs from the API server. Direct media playback happens in the viewer's browser, with URL validation.
 
 ## GitHub Actions
 
@@ -141,7 +141,7 @@ The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. 
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, Docker Compose deployment, realtime updates, and opt-in Uguu temporary uploads are in place. Complete social embeds, configurable abuse rules, browser-based UI end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, viewer submissions, moderation actions, owner settings, browser overlay, PostgreSQL integration tests, committed migrations, scheduled retention cleanup, Docker Compose deployment, realtime updates, and opt-in Uguu temporary uploads are in place. Configurable abuse rules, browser-based UI end-to-end tests, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 

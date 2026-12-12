@@ -53,7 +53,7 @@
 ## Phase 5: media and playback
 
 - [x] Add direct image/video previews.
-- [ ] Add official embeds for supported social platforms.
+- [x] Add official YouTube, Twitch, TikTok Player, Instagram, and X post embeds with validated URL parsing and source-link fallback.
 - [x] Add Uguu temporary file upload adapter with owner opt-in, 25 MiB cap, format validation, and expiry disclosure.
 - [x] Add browser playback surface for selected items and browser TTS for text.
 - [x] Build the separate browser overlay page.
