@@ -878,7 +878,7 @@ function WorkspaceApp() {
         <div className="section-title-row">
           <div>
             <div className="eyebrow">CHANNEL MANAGEMENT</div>
-            <h2>{activeTab === "overview" ? "Your channels" : "Team & moderators"}</h2>
+            <h2>{activeTab === "overview" ? "Your channels" : activeTab === "queue" ? "Submission queue" : activeTab === "team" ? "Team & moderators" : "Channel settings"}</h2>
           </div>
           <span className="demo-tag">EARLY ACCESS</span>
         </div>
@@ -939,7 +939,7 @@ function WorkspaceApp() {
                   <a className="quiet-button" href={"/overlay/" + selectedChannel.slug} target="_blank" rel="noopener noreferrer">Open overlay <ExternalLink size={15} /></a>
                 </div>
                 <div className="feature-grid">
-                  <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Validated submissions will join the queue automatically. Manual and smart moderation will be available too.</p></article>
+                  <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Valid submissions join the queue automatically. Manual review is also available; smart mode currently uses manual review.</p></article>
                   <article className="feature-card"><div className="feature-icon green"><Users size={18} /></div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></article>
                   <article className="feature-card"><div className="feature-icon yellow"><Headphones size={18} /></div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></article>
                 </div>
@@ -1040,10 +1040,9 @@ function WorkspaceApp() {
                     ))}
                   </div>
                 )}
-                <div className="team-footnote"><ShieldCheck size={15} /> Queue actions are recorded. Playback and the separate overlay are being built next.</div>
+                <div className="team-footnote"><ShieldCheck size={15} /> Queue actions are recorded. The separate browser overlay is ready to open from Overview.</div>
               </article>
 
-            )}
             ) : (
               <article className="panel settings-panel">
                 <div className="panel-heading settings-heading">
