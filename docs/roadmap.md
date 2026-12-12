@@ -21,9 +21,9 @@
 - [x] Add owner/moderator channel membership checks.
 - [x] Add one-time moderator invitation links with hashed tokens and expiry.
 - [x] Add owner-only moderator removal.
-- [ ] Add end-to-end authentication and channel tests against PostgreSQL.
+- [x] Add end-to-end authentication and channel tests against PostgreSQL.
 - [ ] Add email verification and password reset configuration.
-- [ ] Add channel settings update endpoints and UI.
+- [x] Add owner-only channel settings API and Studio UI.
 - [ ] Add invitation revocation UI.
 
 ## Phase 3: viewer submissions

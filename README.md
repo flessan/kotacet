@@ -97,6 +97,8 @@ The Node.js API entry point is available with `pnpm dev:api:node`; it loads the 
 | POST | `/api/channels` | Signed-in user |
 | GET | `/api/channels/:slug` | Public channel metadata |
 | GET | `/api/channels/:slug/now-playing` | Public current overlay item |
+| GET | `/api/channels/:slug/settings` | Channel owner/moderator read access |
+| PATCH | `/api/channels/:slug/settings` | Channel owner only |
 | POST | `/api/channels/:slug/submissions` | Anonymous viewer submission |
 | GET | `/api/channels/:slug/submissions` | Channel owner/moderator queue |
 | PATCH | `/api/channels/:slug/submissions/:submissionId` | Channel owner/moderator action |
@@ -106,6 +108,8 @@ The Node.js API entry point is available with `pnpm dev:api:node`; it loads the 
 | DELETE | `/api/channels/:slug/members/:memberId` | Channel owner |
 
 Viewer submissions accept HTTPS links to direct images/videos and allowlisted social hosts. Kotacet does not fetch arbitrary URLs from the server or store media binaries. Per-client submissions are limited to five per minute per channel, and each channel has a configurable queue maximum.
+
+Channel settings are readable by channel members, but only owners can update moderation mode, accepted submission types, queue limits, message length, and retention hours. Smart moderation currently falls back to manual review until the rules engine is implemented.
 
 Channel creation requires a unique slug and display name. The creator is added as the channel owner. Owners can create one-time moderator invitation links that expire after 48 hours and remove moderator memberships. Invitation links are bearer secrets: anyone holding one can claim it once, so share them privately.
 

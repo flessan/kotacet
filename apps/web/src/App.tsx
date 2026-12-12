@@ -61,6 +61,17 @@ type Submission = {
   createdAt: string;
 };
 type QueueAction = "approve" | "reject" | "start" | "complete";
+type ChannelSettings = {
+  moderationMode: "auto" | "manual" | "smart";
+  maxQueueLength: number;
+  maxMessageLength: number;
+  allowText: boolean;
+  allowDirectImages: boolean;
+  allowDirectVideos: boolean;
+  allowSocialEmbeds: boolean;
+  submissionRetentionHours: number;
+  updatedAt: string;
+};
 type ApiError = { error?: string };
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -558,12 +569,17 @@ function WorkspaceApp() {
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [queueError, setQueueError] = useState("");
   const [queueActionId, setQueueActionId] = useState("");
+  const [channelSettings, setChannelSettings] = useState<ChannelSettings | null>(null);
+  const [loadingSettings, setLoadingSettings] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsSaved, setSettingsSaved] = useState(false);
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteExpiry, setInviteExpiry] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [acceptingInvite, setAcceptingInvite] = useState(false);
   const [inviteNotice, setInviteNotice] = useState("");
-  const [activeTab, setActiveTab] = useState<"overview" | "queue" | "team">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "queue" | "team" | "settings">("overview");
   const [copyState, setCopyState] = useState(false);
 
   const inviteToken = useMemo(
@@ -609,6 +625,70 @@ function WorkspaceApp() {
     if (currentUser) void refreshChannels();
   }, [currentUser?.id]);
 
+  async function refreshChannelSettings(slug: string) {
+    setLoadingSettings(true);
+    setSettingsError("");
+    try {
+      const result = await apiRequest<{ settings: ChannelSettings }>(
+        `/api/channels/${encodeURIComponent(slug)}/settings`,
+      );
+      setChannelSettings(result.settings);
+    } catch (cause) {
+      setSettingsError(cause instanceof Error ? cause.message : "Could not load channel settings.");
+      setChannelSettings(null);
+    } finally {
+      setLoadingSettings(false);
+    }
+  }
+
+  async function saveChannelSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedChannel || selectedChannel.role !== "owner" || !channelSettings) return;
+
+    setSavingSettings(true);
+    setSettingsError("");
+    setSettingsSaved(false);
+    try {
+      const {
+        moderationMode,
+        maxQueueLength,
+        maxMessageLength,
+        allowText,
+        allowDirectImages,
+        allowDirectVideos,
+        allowSocialEmbeds,
+        submissionRetentionHours,
+      } = channelSettings;
+      const result = await apiRequest<{ settings: ChannelSettings }>(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/settings`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            moderationMode,
+            maxQueueLength,
+            maxMessageLength,
+            allowText,
+            allowDirectImages,
+            allowDirectVideos,
+            allowSocialEmbeds,
+            submissionRetentionHours,
+          }),
+        },
+      );
+      setChannelSettings(result.settings);
+      setSettingsSaved(true);
+    } catch (cause) {
+      setSettingsError(cause instanceof Error ? cause.message : "Could not save channel settings.");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  function updateSettings<K extends keyof ChannelSettings>(key: K, value: ChannelSettings[K]) {
+    setChannelSettings((current) => current ? { ...current, [key]: value } : current);
+    setSettingsSaved(false);
+  }
+
   async function refreshQueue(slug: string) {
     setLoadingQueue(true);
     setQueueError("");
@@ -629,8 +709,10 @@ function WorkspaceApp() {
     if (selectedSlug && currentUser) {
       void refreshMembers(selectedSlug);
       void refreshQueue(selectedSlug);
+      void refreshChannelSettings(selectedSlug);
     } else {
       setQueueItems([]);
+      setChannelSettings(null);
     }
   }, [selectedSlug, currentUser?.id]);
 
@@ -754,6 +836,7 @@ function WorkspaceApp() {
           <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
           <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button">Queue</button>
           <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
+          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) void refreshChannelSettings(selectedChannel.slug); }} type="button">Settings</button>
         </nav>
         <div className="topbar-right">
           <span className="preview-label"><span className="preview-dot" /> Workspace</span>
@@ -895,7 +978,7 @@ function WorkspaceApp() {
                 </div>
                 <div className="team-footnote"><ShieldCheck size={15} /> Invitation links are bearer secrets. Share them only with people you trust.</div>
               </article>
-            ) : (
+            ) : activeTab === "queue" ? (
 
               <article className="panel queue-panel">
                 <div className="panel-heading">
@@ -961,6 +1044,121 @@ function WorkspaceApp() {
               </article>
 
             )}
+            ) : (
+              <article className="panel settings-panel">
+                <div className="panel-heading settings-heading">
+                  <div>
+                    <div className="eyebrow">CHANNEL CONFIGURATION</div>
+                    <h3>Submission settings</h3>
+                    <p>Control what viewers can send and how the queue is handled.</p>
+                  </div>
+                  {selectedChannel.role === "owner"
+                    ? <span className="role-tag owner">Owner controls</span>
+                    : <span className="role-tag">Read only</span>}
+                </div>
+
+                {settingsError && <div className="form-error page-error" role="alert">{settingsError}</div>}
+                {loadingSettings || !channelSettings ? (
+                  <div className="muted-empty">{loadingSettings ? "Loading settings…" : "Settings could not be loaded."}</div>
+                ) : (
+                  <form className="settings-form" onSubmit={saveChannelSettings}>
+                    <section className="settings-section">
+                      <div className="settings-section-heading">
+                        <div><strong>Moderation mode</strong><span>Choose what happens after a viewer sends a valid submission.</span></div>
+                      </div>
+                      <div className="settings-mode-grid">
+                        <label className={channelSettings.moderationMode === "auto" ? "settings-mode selected" : "settings-mode"}>
+                          <input type="radio" name="moderationMode" value="auto" checked={channelSettings.moderationMode === "auto"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "auto")} />
+                          <strong>Auto approve</strong>
+                          <span>Valid submissions enter the playback queue automatically.</span>
+                        </label>
+                        <label className={channelSettings.moderationMode === "manual" ? "settings-mode selected" : "settings-mode"}>
+                          <input type="radio" name="moderationMode" value="manual" checked={channelSettings.moderationMode === "manual"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "manual")} />
+                          <strong>Manual review</strong>
+                          <span>A moderator must approve every submission first.</span>
+                        </label>
+                        <label className={channelSettings.moderationMode === "smart" ? "settings-mode selected" : "settings-mode"}>
+                          <input type="radio" name="moderationMode" value="smart" checked={channelSettings.moderationMode === "smart"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "smart")} />
+                          <strong>Smart moderation</strong>
+                          <span>Currently uses manual review until configurable rules are implemented.</span>
+                        </label>
+                      </div>
+                    </section>
+
+                    <section className="settings-section">
+                      <div className="settings-section-heading">
+                        <div><strong>Accepted submissions</strong><span>Turn off any type you do not want viewers to send.</span></div>
+                      </div>
+                      <div className="settings-toggle-list">
+                        <label className="settings-toggle">
+                          <span><strong>Text messages</strong><small>Plain messages and TTS</small></span>
+                          <input type="checkbox" checked={channelSettings.allowText} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowText", event.target.checked)} />
+                        </label>
+                        <label className="settings-toggle">
+                          <span><strong>Direct images</strong><small>Public HTTPS image links</small></span>
+                          <input type="checkbox" checked={channelSettings.allowDirectImages} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowDirectImages", event.target.checked)} />
+                        </label>
+                        <label className="settings-toggle">
+                          <span><strong>Direct videos</strong><small>Public HTTPS video links</small></span>
+                          <input type="checkbox" checked={channelSettings.allowDirectVideos} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowDirectVideos", event.target.checked)} />
+                        </label>
+                        <label className="settings-toggle">
+                          <span><strong>Social links</strong><small>YouTube, TikTok, Instagram, X, and Twitch</small></span>
+                          <input type="checkbox" checked={channelSettings.allowSocialEmbeds} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowSocialEmbeds", event.target.checked)} />
+                        </label>
+                      </div>
+                    </section>
+
+                    <section className="settings-section">
+                      <div className="settings-section-heading">
+                        <div><strong>Queue and retention</strong><span>Set limits for incoming submissions and record retention.</span></div>
+                      </div>
+                      <div className="settings-fields-grid">
+                        <label className="settings-field">
+                          <span>Maximum active queue</span>
+                          <select value={channelSettings.maxQueueLength} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("maxQueueLength", Number(event.target.value))}>
+                            <option value={10}>10 items</option>
+                            <option value={30}>30 items</option>
+                            <option value={50}>50 items</option>
+                            <option value={100}>100 items</option>
+                          </select>
+                        </label>
+                        <label className="settings-field">
+                          <span>Maximum message length</span>
+                          <select value={channelSettings.maxMessageLength} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("maxMessageLength", Number(event.target.value))}>
+                            <option value={120}>120 characters</option>
+                            <option value={250}>250 characters</option>
+                            <option value={500}>500 characters</option>
+                          </select>
+                        </label>
+                        <label className="settings-field">
+                          <span>Submission record retention</span>
+                          <select value={channelSettings.submissionRetentionHours} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("submissionRetentionHours", Number(event.target.value))}>
+                            <option value={24}>1 day</option>
+                            <option value={72}>3 days</option>
+                            <option value={168}>7 days</option>
+                            <option value={720}>30 days</option>
+                          </select>
+                        </label>
+                      </div>
+                      <p className="settings-note">Retention starts after an item is rejected or marked complete. Scheduled deletion is not enabled yet, so records are not automatically removed at the moment.</p>
+                    </section>
+
+                    {selectedChannel.role === "owner" ? (
+                      <div className="settings-actions">
+                        {settingsSaved && <span className="settings-saved"><CheckCircle2 size={15} /> Changes saved</span>}
+                        <button className="primary-button" type="submit" disabled={savingSettings}>
+                          {savingSettings ? "Saving…" : "Save settings"} <Check size={15} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="moderator-note"><Shield size={16} /> Only the channel owner can change these settings.</div>
+                    )}
+                  </form>
+                )}
+              </article>
+            )}
+
           </section>
         </section>
 
