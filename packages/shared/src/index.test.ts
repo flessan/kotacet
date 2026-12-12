@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  classifySubmissionUrl,
   createChannelSchema,
   createSubmissionSchema,
   moderationModeSchema,
@@ -20,6 +21,34 @@ describe("createSubmissionSchema", () => {
       message: "",
       url: "https://youtu.be/example",
     }).success).toBe(true);
+  });
+
+  it("requires HTTPS media links", () => {
+    expect(createSubmissionSchema.safeParse({
+      viewerName: "viewer",
+      message: "",
+      url: "http://example.com/image.png",
+    }).success).toBe(false);
+  });
+
+  it("classifies direct media and supported social links", () => {
+    expect(classifySubmissionUrl("https://cdn.example.com/picture.webp?size=large")).toMatchObject({
+      ok: true,
+      mediaType: "image",
+      provider: "direct",
+    });
+    expect(classifySubmissionUrl("https://clips.twitch.tv/example")).toMatchObject({
+      ok: true,
+      mediaType: "social",
+      provider: "twitch",
+    });
+  });
+
+  it("rejects unsupported and local media links", () => {
+    expect(classifySubmissionUrl("https://example.com/watch-this")).toMatchObject({ ok: false });
+    expect(classifySubmissionUrl("https://localhost/private.png")).toMatchObject({ ok: false });
+    expect(classifySubmissionUrl("https://192.168.1.5/image.png")).toMatchObject({ ok: false });
+    expect(classifySubmissionUrl("http://cdn.example.com/image.png")).toMatchObject({ ok: false });
   });
 
   it("rejects an empty submission", () => {

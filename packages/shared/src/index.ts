@@ -20,7 +20,13 @@ export type MediaType = z.infer<typeof mediaTypeSchema>;
 export const createSubmissionSchema = z.object({
   viewerName: z.string().trim().min(1).max(32),
   message: z.string().trim().max(500).default(""),
-  url: z.string().trim().url().max(2048).optional(),
+  url: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine((value) => /^https:\/\//i.test(value), "Media links must use HTTPS.")
+    .optional(),
 }).refine((value) => value.message.length > 0 || Boolean(value.url), {
   message: "Add a message or a media URL.",
 });
@@ -39,3 +45,71 @@ export const createChannelSchema = z.object({
 });
 
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
+
+
+export type SubmissionLinkClassification =
+  | { ok: true; mediaType: MediaType; provider: string | null }
+  | { ok: false; reason: string };
+
+const imageExtensions = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif"]);
+const videoExtensions = new Set(["mp4", "webm", "ogv", "ogg", "mov", "m4v"]);
+const socialProviders = [
+  { provider: "youtube", hosts: ["youtube.com", "youtu.be"] },
+  { provider: "tiktok", hosts: ["tiktok.com"] },
+  { provider: "instagram", hosts: ["instagram.com"] },
+  { provider: "x", hosts: ["x.com", "twitter.com"] },
+  { provider: "twitch", hosts: ["twitch.tv"] },
+];
+
+function matchesDomain(hostname: string, domain: string) {
+  return hostname === domain || hostname.endsWith("." + domain);
+}
+
+export function classifySubmissionUrl(input?: string): SubmissionLinkClassification {
+  if (!input) return { ok: true, mediaType: "text", provider: null };
+
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return { ok: false, reason: "That media URL is not valid." };
+  }
+
+  if (url.protocol !== "https:" || url.username || url.password) {
+    return { ok: false, reason: "Use a public HTTPS link without embedded credentials." };
+  }
+
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+  const isIpLiteral =
+    hostname.startsWith("[") ||
+    /^\d+(?:\.\d+){3}$/.test(hostname) ||
+    !hostname.includes(".");
+  if (
+    isIpLiteral ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  ) {
+    return { ok: false, reason: "Local and IP-address links are not accepted." };
+  }
+
+  const extension = url.pathname.split(".").pop()?.toLowerCase() ?? "";
+  if (imageExtensions.has(extension)) {
+    return { ok: true, mediaType: "image", provider: "direct" };
+  }
+  if (videoExtensions.has(extension)) {
+    return { ok: true, mediaType: "video", provider: "direct" };
+  }
+
+  for (const item of socialProviders) {
+    if (item.hosts.some((host) => matchesDomain(hostname, host))) {
+      return { ok: true, mediaType: "social", provider: item.provider };
+    }
+  }
+
+  return {
+    ok: false,
+    reason: "Use a direct image/video URL or a link from a supported social platform.",
+  };
+}

@@ -100,6 +100,25 @@ export const submissions = pgTable(
   ],
 );
 
+export const submissionRateLimits = pgTable(
+  "submission_rate_limits",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+    visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    requestCount: integer("request_count").default(1).notNull(),
+  },
+  (table) => [
+    uniqueIndex("submission_rate_limits_channel_visitor_window_unique").on(
+      table.channelId,
+      table.visitorHash,
+      table.windowStart,
+    ),
+    index("submission_rate_limits_window_idx").on(table.windowStart),
+  ],
+);
+
 export const blockedItems = pgTable(
   "blocked_items",
   {
