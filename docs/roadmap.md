@@ -49,10 +49,10 @@
 
 ## Phase 5: media and playback
 
-- [ ] Add direct image/video previews.
+- [x] Add direct image/video previews.
 - [ ] Add official embeds for supported social platforms.
 - [ ] Add media-provider adapters for temporary file hosting.
-- [ ] Add browser playback queue and TTS.
+- [x] Add browser playback surface for selected items and browser TTS for text.
 - [ ] Build the separate overlay page.
 
 ## Phase 6: retention and hardening

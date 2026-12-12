@@ -27,7 +27,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 | `/moderate/:channel` | Moderator queue and actions |
 | `/overlay/:channel` | Minimal browser playback window |
 
-The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. Direct media playback, the separate overlay page, temporary upload providers, and scheduled cleanup are still pending.
+The current studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links, and a moderation queue. The public `/share/:channel` page accepts text and supported media links without viewer accounts, with queue limits and per-channel rate limiting. The `/overlay/:channel` page reads the current playing item, supports direct images/videos, YouTube/Twitch embeds where valid, and browser speech for text submissions. Temporary upload providers and scheduled cleanup are still pending.
 
 ## Stack
 

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AudioLines,
   ArrowLeft,
   ArrowRight,
+  ExternalLink,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -305,6 +306,241 @@ function SharePage({ slug }: { slug: string }) {
     </main>
   );
 }
+
+
+type OverlayItem = {
+  id: string;
+  viewerName: string;
+  message: string;
+  submittedUrl: string | null;
+  provider: string | null;
+  mediaType: "text" | "image" | "video" | "social";
+  status: "playing";
+  startedAt: string | null;
+};
+
+function getSocialEmbedUrl(item: OverlayItem) {
+  if (!item.submittedUrl || item.mediaType !== "social") return null;
+
+  try {
+    const url = new URL(item.submittedUrl);
+    const hostname = url.hostname.toLowerCase();
+
+    if (
+      item.provider === "youtube" &&
+      (hostname === "youtube.com" || hostname.endsWith(".youtube.com") || hostname === "youtu.be")
+    ) {
+      const parts = url.pathname.split("/").filter(Boolean);
+      const videoId =
+        hostname === "youtu.be"
+          ? parts[0]
+          : url.searchParams.get("v") ||
+            (["shorts", "embed", "live"].includes(parts[0] || "") ? parts[1] : undefined);
+
+      if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+        return "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1";
+      }
+    }
+
+    if (item.provider === "twitch") {
+      const parent = window.location.hostname || "localhost";
+      if (hostname === "clips.twitch.tv") {
+        const clip = url.pathname.split("/").filter(Boolean)[0];
+        if (clip && /^[A-Za-z0-9_-]{3,100}$/.test(clip)) {
+          return "https://clips.twitch.tv/embed?clip=" + encodeURIComponent(clip) + "&parent=" + encodeURIComponent(parent);
+        }
+      }
+
+      if (hostname === "twitch.tv" || hostname === "www.twitch.tv") {
+        const parts = url.pathname.split("/").filter(Boolean);
+        if (parts[0] === "videos" && parts[1] && /^\d+$/.test(parts[1])) {
+          return "https://player.twitch.tv/?video=" + parts[1] + "&parent=" + encodeURIComponent(parent);
+        }
+        if (parts[0] && /^[A-Za-z0-9_]{1,25}$/.test(parts[0])) {
+          return "https://player.twitch.tv/?channel=" + encodeURIComponent(parts[0]) + "&parent=" + encodeURIComponent(parent);
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function OverlayPage({ slug }: { slug: string }) {
+  const [channel, setChannel] = useState<{ slug: string; displayName: string } | null>(null);
+  const [item, setItem] = useState<OverlayItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [playbackNotice, setPlaybackNotice] = useState("");
+  const spokenItemId = useRef("");
+  const currentItemId = useRef("");
+
+  useEffect(() => {
+    let active = true;
+    let pending = false;
+
+    async function refresh() {
+      if (pending || !slug) return;
+      pending = true;
+      try {
+        const result = await apiRequest<{
+          channel: { slug: string; displayName: string };
+          item: OverlayItem | null;
+        }>("/api/channels/" + encodeURIComponent(slug) + "/now-playing");
+        if (!active) return;
+        setChannel(result.channel);
+        const nextId = result.item?.id || "";
+        if (currentItemId.current !== nextId) {
+          currentItemId.current = nextId;
+          setPlaybackNotice("");
+        }
+        setItem(result.item);
+        setLoadError("");
+        setLoading(false);
+      } catch (cause) {
+        if (!active) return;
+        setLoadError(cause instanceof Error ? cause.message : "Could not load overlay data.");
+        setLoading(false);
+      } finally {
+        pending = false;
+      }
+    }
+
+    void refresh();
+    const interval = window.setInterval(() => { void refresh(); }, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, [slug]);
+
+  async function completePlayback(itemId: string) {
+    try {
+      await apiRequest(
+        "/api/channels/" + encodeURIComponent(slug) + "/submissions/" + encodeURIComponent(itemId),
+        { method: "PATCH", body: JSON.stringify({ action: "complete" }) },
+      );
+      setPlaybackNotice("Playback finished.");
+    } catch {
+      setPlaybackNotice("Playback ended. Mark it done in Studio to clear the current item.");
+    }
+  }
+
+  useEffect(() => {
+    if (!item || !item.message || item.mediaType !== "text" || spokenItemId.current === item.id) {
+      return;
+    }
+
+    spokenItemId.current = item.id;
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      setPlaybackNotice("Text-to-speech is unavailable in this browser. Mark the item done in Studio.");
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(item.message);
+    utterance.onend = () => { void completePlayback(item.id); };
+    utterance.onerror = () => setPlaybackNotice("Speech could not be played. Mark the item done in Studio.");
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+
+    return () => window.speechSynthesis.cancel();
+  }, [item?.id, item?.message, item?.mediaType]);
+
+  const embedUrl = item ? getSocialEmbedUrl(item) : null;
+
+  return (
+    <main className="overlay-page">
+      <div className="overlay-frame">
+        <header className="overlay-header">
+          <a className="brand" href="/">
+            <span className="brand-mark"><AudioLines size={20} strokeWidth={2.6} /></span>
+            <span className="brand-name">kotacet</span>
+          </a>
+          <span className="overlay-tag"><span className="overlay-dot" /> STREAM OVERLAY</span>
+        </header>
+
+        {loading ? (
+          <section className="overlay-state"><AudioLines size={28} /><p>Connecting to the stream desk…</p></section>
+        ) : loadError ? (
+          <section className="overlay-state">
+            <Radio size={28} />
+            <h1>Overlay unavailable</h1>
+            <p>{loadError}</p>
+          </section>
+        ) : !item ? (
+          <section className="overlay-empty">
+            <div className="overlay-empty-icon"><Radio size={27} /></div>
+            <span className="eyebrow">STREAM DESK</span>
+            <h1>{channel?.displayName || "Kotacet"}</h1>
+            <p>Waiting for the next viewer submission.</p>
+            <span className="overlay-hint">This page updates automatically while it stays open.</span>
+          </section>
+        ) : (
+          <section className="overlay-stage">
+            <div className="overlay-item-head">
+              <div><span className="eyebrow">NOW PLAYING</span><h1>{channel?.displayName}</h1></div>
+              <span className="overlay-tag"><span className="overlay-dot" /> LIVE ITEM</span>
+            </div>
+            <div className="overlay-viewer"><strong>{item.viewerName}</strong><span>{item.mediaType}</span></div>
+            {item.message && <p className="overlay-message">{item.message}</p>}
+            {item.mediaType === "image" && item.submittedUrl && (
+              <div className="overlay-media-wrap">
+                <img className="overlay-image" src={item.submittedUrl} alt="Viewer shared media" />
+              </div>
+            )}
+            {item.mediaType === "video" && item.submittedUrl && (
+              <div className="overlay-media-wrap">
+                <video
+                  className="overlay-video"
+                  src={item.submittedUrl}
+                  controls
+                  playsInline
+                  onEnded={() => { void completePlayback(item.id); }}
+                  onError={() => setPlaybackNotice("This video could not be loaded. Check the source link in Studio.")}
+                />
+              </div>
+            )}
+            {item.mediaType === "social" && item.submittedUrl && (
+              embedUrl ? (
+                <div className="overlay-embed-wrap">
+                  <iframe
+                    src={embedUrl}
+                    title={"Embedded " + (item.provider || "social") + " media"}
+                    loading="eager"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                  />
+                </div>
+              ) : (
+                <a className="overlay-source-link" href={item.submittedUrl} target="_blank" rel="noopener noreferrer">
+                  <Link2 size={18} />
+                  <span>Open on {item.provider || "source platform"}</span>
+                  <ExternalLink size={15} />
+                </a>
+              )
+            )}
+            {playbackNotice && <p className="overlay-notice" role="status">{playbackNotice}</p>}
+            <footer className="overlay-foot">
+              <span>Text-to-speech uses this browser's built-in voice.</span>
+              <span>Finish or skip items from Studio.</span>
+            </footer>
+          </section>
+        )}
+
+        <footer className="overlay-footer">
+          <span>Powered by <strong>kotacet</strong></span>
+          <span>Separate browser window · No OBS required to view</span>
+        </footer>
+      </div>
+    </main>
+  );
+}
+
 
 function WorkspaceApp() {
   const sessionQuery = authClient.useSession();
@@ -615,6 +851,10 @@ function WorkspaceApp() {
                     <button type="button" className="quiet-button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/share/${selectedChannel.slug}`)}><Copy size={15} /> Copy</button>
                   </div>
                 </article>
+                <div className="viewer-link-box overlay-link-box">
+                  <div><span className="field-label">STREAM OVERLAY</span><strong>{window.location.origin}/overlay/{selectedChannel.slug}</strong></div>
+                  <a className="quiet-button" href={"/overlay/" + selectedChannel.slug} target="_blank" rel="noopener noreferrer">Open overlay <ExternalLink size={15} /></a>
+                </div>
                 <div className="feature-grid">
                   <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Validated submissions will join the queue automatically. Manual and smart moderation will be available too.</p></article>
                   <article className="feature-card"><div className="feature-icon green"><Users size={18} /></div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></article>
@@ -734,14 +974,16 @@ function WorkspaceApp() {
 }
 
 function App() {
-  const match = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
-  if (match) {
-    try {
-      return <SharePage slug={decodeURIComponent(match[1])} />;
-    } catch {
-      return <SharePage slug="" />;
-    }
+  const shareMatch = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
+  const overlayMatch = window.location.pathname.match(/^\/overlay\/([^/]+)\/?$/);
+
+  try {
+    if (shareMatch) return <SharePage slug={decodeURIComponent(shareMatch[1])} />;
+    if (overlayMatch) return <OverlayPage slug={decodeURIComponent(overlayMatch[1])} />;
+  } catch {
+    return <main className="overlay-state"><h1>Invalid link</h1></main>;
   }
+
   return <WorkspaceApp />;
 }
 
