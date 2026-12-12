@@ -299,6 +299,56 @@ app.get("/api/channels/:slug", async (context) => {
   }
 });
 
+
+app.get("/api/channels/:slug/now-playing", async (context) => {
+  const environment = getRuntimeEnvironment(context.env);
+  if (!environment) return unavailable(context);
+
+  try {
+    const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
+    const slug = context.req.param("slug").toLowerCase();
+    const [channel] = await db
+      .select({
+        id: channels.id,
+        slug: channels.slug,
+        displayName: channels.displayName,
+      })
+      .from(channels)
+      .where(eq(channels.slug, slug))
+      .limit(1);
+
+    if (!channel) return context.json({ error: "Channel not found." }, 404);
+
+    const [item] = await db
+      .select({
+        id: submissions.id,
+        viewerName: submissions.viewerName,
+        message: submissions.message,
+        submittedUrl: submissions.submittedUrl,
+        provider: submissions.provider,
+        mediaType: submissions.mediaType,
+        status: submissions.status,
+        startedAt: submissions.startedAt,
+      })
+      .from(submissions)
+      .where(and(
+        eq(submissions.channelId, channel.id),
+        eq(submissions.status, "playing"),
+      ))
+      .orderBy(asc(submissions.startedAt))
+      .limit(1);
+
+    return context.json({
+      channel: { slug: channel.slug, displayName: channel.displayName },
+      item: item ?? null,
+    });
+  } catch (error) {
+    console.error("Could not load now-playing item:", error);
+    return context.json({ error: "Could not load the stream overlay." }, 500);
+  }
+});
+
+
 app.use("/api/channels/:slug/submissions", bodyLimit({ maxSize: 8 * 1024 }));
 
 app.post("/api/channels/:slug/submissions", async (context) => {
@@ -566,6 +616,13 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
 
     return context.json({ submission: updated });
   } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+    if (code === "23505" || message.includes("submissions_one_playing_per_channel")) {
+      return context.json({ error: "Another submission is already playing. Finish it first." }, 409);
+    }
     console.error("Could not update submission status:", error);
     return context.json({ error: "Could not update submission status." }, 500);
   }

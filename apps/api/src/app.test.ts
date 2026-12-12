@@ -145,6 +145,13 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     expect(startResponse.status).toBe(200);
     expect((await startResponse.json() as { submission: { status: string } }).submission.status).toBe("playing");
 
+    const nowPlayingResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/now-playing",
+    );
+    expect(nowPlayingResponse.status).toBe(200);
+    expect((await nowPlayingResponse.json() as { item: { id: string } | null }).item?.id).toBe(created.submission.id);
+
+
     const completeResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + created.submission.id,
       {
@@ -159,6 +166,11 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     };
     expect(completed.submission.status).toBe("completed");
     expect(completed.submission.purgeAt).toBeTruthy();
+
+    const emptyPlayback = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/now-playing",
+    );
+    expect((await emptyPlayback.json() as { item: unknown }).item).toBeNull();
   });
 
   it("routes manual submissions through review and records moderator actions", async () => {

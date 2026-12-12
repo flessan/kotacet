@@ -41,6 +41,7 @@
 - [x] Route manual and smart moderation submissions to the review queue until rules are configured.
 - [x] Add channel-scoped queue listing and approve/reject/start/complete actions.
 - [x] Record moderator actions with actor and status transitions.
+- [x] Add a public now-playing endpoint for the streamer overlay.
 - [ ] Add Cloudflare Durable Object realtime adapter.
 - [ ] Add Node.js WebSocket adapter for self-hosting.
 - [x] Add moderator queue controls.

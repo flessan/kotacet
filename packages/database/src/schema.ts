@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { user } from "./auth-schema";
 import {
   boolean,
@@ -97,6 +98,9 @@ export const submissions = pgTable(
   (table) => [
     index("submissions_channel_status_created_idx").on(table.channelId, table.status, table.createdAt),
     index("submissions_purge_at_idx").on(table.purgeAt),
+    uniqueIndex("submissions_one_playing_per_channel")
+      .on(table.channelId)
+      .where(sql`${table.status} = 'playing'`),
   ],
 );
 
