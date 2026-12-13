@@ -5,9 +5,9 @@
 ## Verification
 
 - [ ] Unit and integration tests updated where needed.
-- [ ] \`pnpm test\` passed.
-- [ ] \`pnpm typecheck\` passed.
-- [ ] \`pnpm build\` passed.
+- [ ] `pnpm test` passed.
+- [ ] `pnpm typecheck` passed.
+- [ ] `pnpm build` passed.
 - [ ] GitHub Actions CI passed.
 
 ## Deployment and data
