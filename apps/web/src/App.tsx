@@ -131,27 +131,102 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 function AuthScreen() {
-  const [mode, setMode] = useState<"signin" | "signup">("signup");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signup");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [emailConfigLoaded, setEmailConfigLoaded] = useState(false);
+  const [canResendVerification, setCanResendVerification] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ emailAuthEnabled: boolean }>("/api/config")
+      .then((config) => {
+        if (active) setEmailEnabled(config.emailAuthEnabled);
+      })
+      .catch(() => {
+        if (active) setEmailEnabled(false);
+      })
+      .finally(() => {
+        if (active) setEmailConfigLoaded(true);
+      });
+    return () => { active = false; };
+  }, []);
+
+  function changeMode(nextMode: "signin" | "signup" | "forgot") {
+    setMode(nextMode);
+    setError("");
+    setNotice("");
+    setCanResendVerification(false);
+  }
+
+  async function resendVerification() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await authClient.sendVerificationEmail({
+        email: email.trim(),
+        callbackURL: window.location.origin,
+      });
+      if (result.error) {
+        setError(result.error.message || "Could not send a verification email.");
+      } else {
+        setNotice("If this address still needs verification, a new link has been sent.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not contact the email service.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
 
     try {
+      if (mode === "forgot") {
+        const result = await authClient.requestPasswordReset({
+          email: email.trim(),
+          redirectTo: window.location.origin + "/reset-password",
+        });
+        if (result.error) {
+          setError(result.error.message || "Could not request a password reset.");
+        } else {
+          setNotice("If an account uses this address, a password reset link has been sent.");
+        }
+        return;
+      }
+
       const result = mode === "signup"
         ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
         : await authClient.signIn.email({ email: email.trim(), password });
 
       if (result.error) {
-        setError(result.error.message || "Authentication failed.");
+        if (mode === "signin" && emailEnabled && result.error.status === 403) {
+          setError("This account needs email verification. A new link can be sent below.");
+          setCanResendVerification(true);
+        } else {
+          setError(result.error.message || "Authentication failed.");
+        }
         return;
       }
+
+      if (mode === "signup" && emailEnabled) {
+        setMode("signin");
+        setPassword("");
+        setCanResendVerification(true);
+        setNotice("Account created. Check your inbox for a verification link before signing in.");
+        return;
+      }
+
       window.location.reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not contact the authentication server.");
@@ -188,14 +263,16 @@ function AuthScreen() {
           </div>
           <div className="auth-heading">
             <span className="eyebrow">YOUR STREAM DESK</span>
-            <h2>{mode === "signup" ? "Create your space" : "Welcome back"}</h2>
-            <p>{mode === "signup" ? "Start with your own channel. You can invite moderators later." : "Sign in to manage your stream workspace."}</p>
+            <h2>{mode === "signup" ? "Create your space" : mode === "forgot" ? "Reset your password" : "Welcome back"}</h2>
+            <p>{mode === "signup" ? "Start with your own channel. You can invite moderators later." : mode === "forgot" ? "We will send a secure reset link if this email belongs to an account." : "Sign in to manage your stream workspace."}</p>
           </div>
 
-          <div className="auth-switch" role="tablist" aria-label="Authentication mode">
-            <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "selected" : ""} onClick={() => { setMode("signup"); setError(""); }}>Create account</button>
-            <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "selected" : ""} onClick={() => { setMode("signin"); setError(""); }}>Sign in</button>
-          </div>
+          {mode !== "forgot" ? (
+            <div className="auth-switch" role="tablist" aria-label="Authentication mode">
+              <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "selected" : ""} onClick={() => changeMode("signup")}>Create account</button>
+              <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "selected" : ""} onClick={() => changeMode("signin")}>Sign in</button>
+            </div>
+          ) : null}
 
           <form className="auth-form" onSubmit={submit}>
             {mode === "signup" && (
@@ -208,16 +285,28 @@ function AuthScreen() {
               Email address
               <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
             </label>
-            <label>
-              Password
-              <input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required />
-            </label>
+            {mode !== "forgot" && (
+              <label>
+                Password
+                <input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required />
+              </label>
+            )}
+            {mode === "signin" && emailEnabled && (
+              <button className="auth-forgot" type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>
+            )}
             {error && <div className="form-error" role="alert">{error}</div>}
-            <button className="primary-button full-button" type="submit" disabled={busy}>
-              {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+            {notice && <div className="success-banner auth-message" role="status"><CheckCircle2 size={15} />{notice}</div>}
+            {mode === "signin" && canResendVerification && (
+              <button className="auth-forgot" type="button" disabled={busy} onClick={() => void resendVerification()}>Resend verification email</button>
+            )}
+            <button className="primary-button full-button" type="submit" disabled={busy || !emailConfigLoaded}>
+              {busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in"}
               <ArrowRight size={16} />
             </button>
           </form>
+          {mode === "forgot" && (
+            <button className="auth-back" type="button" onClick={() => changeMode("signin")}>Back to sign in</button>
+          )}
           <p className="auth-legal">By continuing, you agree to use Kotacet responsibly and keep moderator invitation links private.</p>
         </div>
       </section>
@@ -1674,8 +1763,10 @@ function WorkspaceApp() {
 function App() {
   const shareMatch = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
   const overlayMatch = window.location.pathname.match(/^\/overlay\/([^/]+)\/?$/);
+  const passwordResetMatch = window.location.pathname.match(/^\/reset-password\/?$/);
 
   try {
+    if (passwordResetMatch) return <PasswordResetScreen />;
     if (shareMatch) return <SharePage slug={decodeURIComponent(shareMatch[1])} />;
     if (overlayMatch) return <OverlayPage slug={decodeURIComponent(overlayMatch[1])} />;
   } catch {
