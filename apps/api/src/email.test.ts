@@ -46,7 +46,7 @@ describe("authentication email delivery", () => {
   });
 
   it("sends reset links and safely escapes them in HTML", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await sendAuthEmail({
