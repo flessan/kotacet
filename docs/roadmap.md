@@ -24,7 +24,7 @@
 - [x] Add one-time moderator invitation links with hashed tokens and expiry.
 - [x] Add owner-only moderator removal.
 - [x] Add end-to-end authentication and channel tests against PostgreSQL.
-- [ ] Add email verification and password reset configuration.
+- [x] Add optional Resend email delivery, required email verification, resend links, and password reset flow.
 - [x] Add owner-only channel settings API and Studio UI.
 - [x] Add owner-only invitation revocation API and Team panel UI.
 

@@ -77,6 +77,9 @@ Set these values in `.env`:
 - `BETTER_AUTH_URL`: canonical API/auth origin.
 - `WEB_ORIGIN`: frontend origin.
 - `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
+- `RESEND_API_KEY` and `EMAIL_FROM`: optional Resend delivery settings. Set both to enable mandatory email verification and password reset. Without them, authentication continues to work without email delivery.
+
+For email delivery, create a Resend API key and verify the sender domain used by `EMAIL_FROM`. The same variables work on Cloudflare Workers (store `RESEND_API_KEY` as a secret) and on the Node.js self-host runtime. Kotacet sends verification and password-reset messages through Resend's HTTPS API; it does not store the API key in the database or expose it to the browser.
 
 For local development, run PostgreSQL locally or use a Neon development database. A fresh development database can be synchronized directly from the schema:
 
@@ -105,6 +108,7 @@ Open `http://localhost:8080`. The API applies committed Drizzle migrations befor
 | Method | Endpoint | Access |
 | --- | --- | --- |
 | GET | `/api/health` | Public |
+| GET | `/api/config` | Public, exposes enabled optional authentication features |
 | Any | `/api/auth/*` | Better Auth |
 | GET | `/api/me` | Signed-in user |
 | POST | `/api/channels` | Signed-in user |
@@ -146,7 +150,7 @@ The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. 
 
 ## Template status
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, channel ownership, owner-configurable smart moderation and blocklists, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, baseline CSP/security headers, and browser-based playback E2E tests are in place. Email verification/password reset, public HTTPS deployment verification, and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, optional email verification and password reset, channel ownership, owner-configurable smart moderation and blocklists, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, baseline CSP/security headers, and browser-based playback E2E tests are in place. Public HTTPS deployment verification and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
 
 ## License
 

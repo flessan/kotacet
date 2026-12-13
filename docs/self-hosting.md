@@ -21,6 +21,17 @@ Generate two different random values. Put one in `POSTGRES_PASSWORD` and the oth
 
 For a local instance, the default origin is `http://localhost:8080`. For a public deployment, set `BETTER_AUTH_URL`, `WEB_ORIGIN`, and `TRUSTED_ORIGINS` to the public HTTPS origin that will serve both the web app and `/api`. Configure your external reverse proxy or DNS to forward traffic to the Compose web port.
 
+### Optional: enable authentication emails
+
+Kotacet can send verification and password-reset emails through [Resend](https://resend.com). Verify a sender domain with Resend, create an API key, then add both values to `.env.docker`:
+
+```env
+RESEND_API_KEY=re_your_secret_key
+EMAIL_FROM=Kotacet <noreply@example.com>
+```
+
+Both values are required. When configured, new accounts must verify their email before signing in, and the sign-in screen offers password reset. When omitted, email-dependent authentication features stay disabled so local development and self-hosting do not require an email provider. Keep the API key private; it is only read by the API container.
+
 ## 2. Start Kotacet
 
 ```sh

@@ -34,6 +34,8 @@ type RuntimeBindings = RealtimeBindings & {
   BETTER_AUTH_URL?: string;
   WEB_ORIGIN?: string;
   TRUSTED_ORIGINS?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
   APP_ENV?: string;
 };
 
@@ -58,7 +60,10 @@ type ChannelAccessFailure = {
 
 export const app = new Hono<AppBindings>();
 
-function getRuntimeEnvironment(bindings?: RuntimeBindings): AuthEnvironment | null {
+function getRuntimeEnvironment(
+  bindings?: RuntimeBindings,
+  backgroundTasksHandler?: (promise: Promise<unknown>) => void,
+): AuthEnvironment | null {
   const nodeEnvironment = typeof process !== "undefined" ? process.env : {};
   const values = { ...nodeEnvironment, ...(bindings ?? {}) };
   const databaseUrl = values.DATABASE_URL;
@@ -73,6 +78,9 @@ function getRuntimeEnvironment(bindings?: RuntimeBindings): AuthEnvironment | nu
     BETTER_AUTH_URL: values.BETTER_AUTH_URL,
     WEB_ORIGIN: values.WEB_ORIGIN,
     TRUSTED_ORIGINS: values.TRUSTED_ORIGINS,
+    RESEND_API_KEY: values.RESEND_API_KEY,
+    EMAIL_FROM: values.EMAIL_FROM,
+    backgroundTasksHandler,
   };
 }
 
@@ -181,8 +189,22 @@ app.get("/api/health", (context) => {
   });
 });
 
-app.all("/api/auth/*", async (context) => {
+app.get("/api/config", (context) => {
   const environment = getRuntimeEnvironment(context.env);
+  return context.json({
+    emailAuthEnabled: Boolean(environment?.RESEND_API_KEY?.trim() && environment.EMAIL_FROM?.trim()),
+  });
+});
+
+app.all("/api/auth/*", async (context) => {
+  const backgroundTasksHandler = (promise: Promise<unknown>) => {
+    try {
+      context.executionCtx.waitUntil(promise);
+    } catch {
+      void promise.catch((error) => console.error("Kotacet authentication email delivery failed:", error));
+    }
+  };
+  const environment = getRuntimeEnvironment(context.env, backgroundTasksHandler);
   if (!environment) return unavailable(context);
 
   try {

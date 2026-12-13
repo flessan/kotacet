@@ -6,6 +6,8 @@ export { ChannelRealtimeObject } from "./realtime-do";
 type WorkerEnvironment = {
   DATABASE_URL?: string;
   DATABASE_DRIVER?: DatabaseDriver;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 };
 
 type ScheduledContext = {
