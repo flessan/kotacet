@@ -179,7 +179,7 @@ The GitHub **Template repository** setting is intentionally left for the reposit
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, tests, migration workflow, and pull request expectations. For a new repository created from this template, follow [the first-run guide](docs/template-setup.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, tests, migration workflow, and pull request expectations. Review the [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md) before participating. For a new repository created from this template, follow [the first-run guide](docs/template-setup.md).
 
 ## License
 
