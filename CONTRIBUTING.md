@@ -21,11 +21,11 @@ Thanks for helping improve Kotacet. Keep changes focused, preserve the product p
 2. Start PostgreSQL. For a disposable local database, Docker can run one:
 
    ```sh
-   docker run --name kotacet-postgres \\
-     -e POSTGRES_USER=postgres \\
-     -e POSTGRES_PASSWORD=postgres \\
-     -e POSTGRES_DB=kotacet \\
-     -p 5432:5432 \\
+   docker run --name kotacet-postgres \
+     -e POSTGRES_USER=postgres \
+     -e POSTGRES_PASSWORD=postgres \
+     -e POSTGRES_DB=kotacet \
+     -p 5432:5432 \
      -d postgres:16-alpine
    ```
 
