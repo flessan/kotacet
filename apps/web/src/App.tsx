@@ -314,6 +314,112 @@ function AuthScreen() {
   );
 }
 
+
+function PasswordResetScreen() {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("token");
+  const invalid = params.has("error");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [complete, setComplete] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) {
+      setError("This reset link is invalid or has expired. Request a new one from the sign-in screen.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("The passwords do not match.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    try {
+      const result = await authClient.resetPassword({ newPassword: password, token });
+      if (result.error) {
+        setError(result.error.message || "This reset link is invalid or has expired.");
+      } else {
+        setComplete(true);
+        window.history.replaceState({}, "", "/reset-password");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not reset the password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth-shell">
+      <div className="auth-aside">
+        <a className="brand" href="/">
+          <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
+          <span className="brand-name">kotacet</span>
+        </a>
+        <div className="auth-story">
+          <div className="eyebrow"><ShieldCheck size={15} /> ACCOUNT SECURITY</div>
+          <h1>A fresh start.<br /><span>A safer account.</span></h1>
+          <p>Choose a new password for your Kotacet stream workspace.</p>
+        </div>
+        <div className="auth-aside-foot">Free interaction for livestream communities.</div>
+      </div>
+      <section className="auth-main">
+        <div className="auth-card">
+          <div className="mobile-brand">
+            <span className="brand-mark"><AudioLines size={20} /></span>
+            <span className="brand-name">kotacet</span>
+          </div>
+          {complete ? (
+            <>
+              <div className="auth-heading">
+                <span className="eyebrow">PASSWORD UPDATED</span>
+                <h2>You are all set</h2>
+                <p>Your password has been changed. Sign in with the new password to continue.</p>
+              </div>
+              <a className="primary-button full-button" href="/">Back to sign in <ArrowRight size={16} /></a>
+            </>
+          ) : !token || invalid ? (
+            <>
+              <div className="auth-heading">
+                <span className="eyebrow">RESET LINK UNAVAILABLE</span>
+                <h2>Request a new link</h2>
+                <p>This password reset link is invalid or has expired.</p>
+              </div>
+              <a className="primary-button full-button" href="/">Return to sign in <ArrowRight size={16} /></a>
+            </>
+          ) : (
+            <>
+              <div className="auth-heading">
+                <span className="eyebrow">ACCOUNT SECURITY</span>
+                <h2>Choose a new password</h2>
+                <p>Use at least eight characters. Your other active sessions will be signed out.</p>
+              </div>
+              <form className="auth-form" onSubmit={submit}>
+                <label>
+                  New password
+                  <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} required />
+                </label>
+                <label>
+                  Confirm new password
+                  <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+                </label>
+                {error && <div className="form-error" role="alert">{error}</div>}
+                <button className="primary-button full-button" type="submit" disabled={busy}>
+                  {busy ? "Updating…" : "Update password"} <ArrowRight size={16} />
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function SharePage({ slug }: { slug: string }) {
   const [channel, setChannel] = useState<PublicChannel | null>(null);
   const [loading, setLoading] = useState(true);
