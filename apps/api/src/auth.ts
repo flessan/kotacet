@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import * as authSchema from "@kotacet/database/auth-schema";
 import { createDb, type DatabaseDriver } from "./db";
+import { isEmailDeliveryConfigured, sendAuthEmail } from "./email";
 
 export type AuthEnvironment = {
   DATABASE_URL: string;
@@ -10,6 +11,9 @@ export type AuthEnvironment = {
   BETTER_AUTH_URL?: string;
   WEB_ORIGIN?: string;
   TRUSTED_ORIGINS?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  backgroundTasksHandler?: (promise: Promise<unknown>) => void;
 };
 
 export async function createAuth(environment: AuthEnvironment) {
@@ -32,6 +36,7 @@ export async function createAuth(environment: AuthEnvironment) {
   ];
 
   const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
+  const emailEnabled = isEmailDeliveryConfigured(environment);
 
   return betterAuth({
     appName: "Kotacet",
@@ -50,11 +55,39 @@ export async function createAuth(environment: AuthEnvironment) {
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,
+      ...(emailEnabled ? {
+        requireEmailVerification: true,
+        revokeSessionsOnPasswordReset: true,
+        sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+          await sendAuthEmail(environment, {
+            kind: "password-reset",
+            to: user.email,
+            url,
+          });
+        },
+      } : {}),
     },
+    ...(emailEnabled ? {
+      emailVerification: {
+        sendOnSignUp: true,
+        sendOnSignIn: true,
+        autoSignInAfterVerification: true,
+        sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) => {
+          await sendAuthEmail(environment, {
+            kind: "verification",
+            to: user.email,
+            url,
+          });
+        },
+      },
+    } : {}),
     advanced: {
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
       },
+      ...(environment.backgroundTasksHandler
+        ? { backgroundTasks: { handler: environment.backgroundTasksHandler } }
+        : {}),
     },
   });
 }
