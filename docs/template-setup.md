@@ -8,10 +8,10 @@ On the Kotacet GitHub repository, choose **Use this template → Create a new re
 
 After creation:
 
-- Check that the default branch is \`main\`.
+- Check that the default branch is `main`.
 - Open **Actions** and confirm the copied CI workflow is enabled.
-- Keep the CI workflow file in \`.github/workflows/ci.yml\`.
-- Update the CI badge in \`README.md\` to point to your new \`OWNER/REPOSITORY\` path if you renamed the repository.
+- Keep the CI workflow file in `.github/workflows/ci.yml`.
+- Update the CI badge in `README.md` to point to your new `OWNER/REPOSITORY` path if you renamed the repository.
 - Review the copied GPL-3.0 license and keep its notices with redistributed source.
 
 The included CI workflow requires no repository secrets. It starts a temporary PostgreSQL service and the self-hosted Docker stack inside GitHub Actions.
@@ -20,26 +20,26 @@ The included CI workflow requires no repository secrets. It starts a temporary P
 
 The most complete, end-to-end tested deployment in this repository is Docker Compose with PostgreSQL, the Node.js API, and Caddy. Use [the self-hosting guide](self-hosting.md) for deployment, HTTPS reverse-proxy configuration, upgrades, backups, cleanup scheduling, and uninstall steps.
 
-The API also has a Cloudflare Workers entry point and Neon HTTP database driver. Treat that as an advanced integration target: this repository does not include a turnkey Cloudflare Pages-to-Worker same-origin routing configuration. A deployment must route the browser's \`/api/*\` and WebSocket requests to the API Worker under the same origin (or deliberately adapt the frontend and trusted-origin configuration). Do not assume deploying the static Vite build and Worker separately is sufficient.
+The API also has a Cloudflare Workers entry point and Neon HTTP database driver. Treat that as an advanced integration target: this repository does not include a turnkey Cloudflare Pages-to-Worker same-origin routing configuration. A deployment must route the browser's `/api/*` and WebSocket requests to the API Worker under the same origin (or deliberately adapt the frontend and trusted-origin configuration). Do not assume deploying the static Vite build and Worker separately is sufficient.
 
 ## 3. Prepare a private environment
 
 For local development:
 
-\`\`\`sh
+```sh
 cp .env.example .env
-\`\`\`
+```
 
 For Docker Compose:
 
-\`\`\`sh
+```sh
 cp .env.docker.example .env.docker
 openssl rand -hex 32
-\`\`\`
+```
 
-Generate two different random values. Use one for \`POSTGRES_PASSWORD\` and another for \`BETTER_AUTH_SECRET\`. Keep \`.env\` and \`.env.docker\` private; both are ignored by Git.
+Generate two different random values. Use one for `POSTGRES_PASSWORD` and another for `BETTER_AUTH_SECRET`. Keep `.env` and `.env.docker` private; both are ignored by Git.
 
-For a public deployment, set \`BETTER_AUTH_URL\`, \`WEB_ORIGIN\`, and \`TRUSTED_ORIGINS\` to the exact canonical HTTPS origin serving the frontend and API. Keep the reverse proxy and application origins aligned.
+For a public deployment, set `BETTER_AUTH_URL`, `WEB_ORIGIN`, and `TRUSTED_ORIGINS` to the exact canonical HTTPS origin serving the frontend and API. Keep the reverse proxy and application origins aligned.
 
 ## 4. Configure email (optional)
 
@@ -47,7 +47,7 @@ Email-dependent authentication is optional. To enable verification and password 
 
 1. Create a Resend account and verify a sender domain.
 2. Create an API key for the deployment.
-3. Set both \`RESEND_API_KEY\` and \`EMAIL_FROM\` in the API environment.
+3. Set both `RESEND_API_KEY` and `EMAIL_FROM` in the API environment.
 4. Restart/redeploy the API.
 
 When both values are present, new accounts must verify their email and the sign-in screen exposes password recovery. When either value is absent, email-dependent authentication features stay disabled. Never put the provider key in frontend build variables or commit it.
@@ -60,7 +60,7 @@ Before exposing a public instance:
 - Follow the local setup in [CONTRIBUTING.md](../CONTRIBUTING.md).
 - Start the Docker Compose stack and complete a real sign-up/channel/viewer/overlay test.
 - Verify the public HTTPS reverse proxy, cookies, WebSockets, trusted origins, security headers, and email delivery (when enabled) on your own domain.
-- Configure a recurring \`pnpm cleanup\` job every 15 minutes for self-hosted installations.
+- Configure a recurring `pnpm cleanup` job every 15 minutes for self-hosted installations.
 - Test database backup and restore before storing data that matters.
 
 CI verifies the application on a temporary localhost stack. It does not verify your DNS, public TLS certificate, mail-domain reputation, provider quotas, production database, backup storage, or hosting account.
