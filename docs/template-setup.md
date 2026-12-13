@@ -13,6 +13,7 @@ After creation:
 - Keep the CI workflow file in `.github/workflows/ci.yml`.
 - Update the CI badge in `README.md` to point to your new `OWNER/REPOSITORY` path if you renamed the repository.
 - Review the copied GPL-3.0 license and keep its notices with redistributed source.
+- Enable private vulnerability reporting in the repository's **Settings → Security** if you want to receive private reports, and keep `SECURITY.md` accurate for your contact process.
 
 The included CI workflow requires no repository secrets. It starts a temporary PostgreSQL service and the self-hosted Docker stack inside GitHub Actions.
 
