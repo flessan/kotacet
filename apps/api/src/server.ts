@@ -14,6 +14,8 @@ const runtimeBindings = {
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   WEB_ORIGIN: process.env.WEB_ORIGIN,
   TRUSTED_ORIGINS: process.env.TRUSTED_ORIGINS,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  EMAIL_FROM: process.env.EMAIL_FROM,
   APP_ENV: process.env.APP_ENV ?? "development",
 };
 
