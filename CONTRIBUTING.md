@@ -91,4 +91,6 @@ Do not use \`pnpm db:push\` to upgrade a production database.
 
 Use the pull request template. Describe the user-visible change, list the tests you ran, call out migration or environment-variable changes, and include screenshots for visual changes.
 
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues using the private process in [SECURITY.md](SECURITY.md), not public issues.
+
 Do not add automated co-author trailers to commits.
