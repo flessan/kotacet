@@ -48,24 +48,45 @@ No paid service is required by the architecture. Free-tier limits still apply an
 
 ## Development
 
-Requirements: Node.js 22 or newer and pnpm 10.
+Requirements: Node.js 22 or newer, pnpm 10, and PostgreSQL 16 or newer.
+
+For the local PostgreSQL + Node.js workflow:
 
 ```sh
 pnpm install
 cp .env.example .env
-pnpm dev
+docker run --name kotacet-postgres \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=kotacet \
+  -p 5432:5432 \
+  -d postgres:16-alpine
+pnpm db:push
 ```
 
-The web app runs on `http://localhost:5173`. The API runs on `http://localhost:8787`. Vite proxies `/api` requests to the API.
+Run the API and web app in separate terminals:
 
-Run checks:
+```sh
+pnpm dev:api:node
+```
+
+```sh
+pnpm dev:web
+```
+
+Open `http://localhost:5173`. The API runs on `http://localhost:8787`; Vite proxies `/api` and WebSocket requests to it.
+
+The combined `pnpm dev` command runs the Cloudflare Worker development runtime and defaults to the Neon HTTP database driver. Use a Neon connection string for that mode. For local PostgreSQL, use the Node.js commands above. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and migration guidance.
+
+Run checks against your configured PostgreSQL database:
 
 ```sh
 pnpm test
 pnpm typecheck
-pnpm db:generate
 pnpm build
 ```
+
+Use `pnpm db:generate` only after changing the Drizzle schema, and review/commit the generated migration files.
 
 ## Environment
 
@@ -148,9 +169,17 @@ Security headers include a Content Security Policy, frame restrictions, MIME sni
 
 The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including temporary uploads, smart moderation, invitation revocation and audit permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks and builds all workspaces, then uses Playwright Chromium to test sign-up, channel creation, viewer submission, realtime queue updates, overlay playback, and completion through the self-hosted Docker stack.
 
-## Template status
+## Using Kotacet as a template
 
-Kotacet is intended to become a reusable self-hosted template, but it is still under active development. Authentication, optional email verification and password reset, channel ownership, owner-configurable smart moderation and blocklists, invitation revocation, audit events, viewer submissions, moderation actions, browser overlay, PostgreSQL integration tests, committed migrations, scheduled cleanup, Docker Compose deployment, realtime updates, temporary uploads, baseline CSP/security headers, and browser-based playback E2E tests are in place. Public HTTPS deployment verification and a clean use-template rehearsal remain. Do not treat the current repository as production-ready yet.
+Kotacet is prepared as a reusable starting point for a new self-hosted instance. The Docker Compose deployment is the fully tested path: CI verifies PostgreSQL migrations, API integration tests, build, security headers, browser playback, and realtime delivery through Caddy.
+
+Start with [the template setup guide](docs/template-setup.md), then follow [self-hosting](docs/self-hosting.md) and [contributing](CONTRIBUTING.md). Every new repository must configure its own database, secrets, email provider (optional), domain, HTTPS reverse proxy, backups, and retention cleanup. A passing CI run is not a production security review or an uptime guarantee.
+
+The GitHub **Template repository** setting is intentionally left for the repository owner to enable after reviewing this preparation. Public HTTPS deployment and a clean GitHub **Use this template** copy have not been verified from this maintainer repository.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, tests, migration workflow, and pull request expectations. Review the [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md) before participating. For a new repository created from this template, follow [the first-run guide](docs/template-setup.md).
 
 ## License
 

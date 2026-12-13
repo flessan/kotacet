@@ -45,6 +45,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify template starter files and secret ignore rules
+        run: |
+          test -f README.md
+          test -f LICENSE
+          test -f .env.example
+          test -f .env.docker.example
+          test -f CONTRIBUTING.md
+          test -f docs/template-setup.md
+          test -f .github/ISSUE_TEMPLATE/bug_report.yml
+          test -f .github/ISSUE_TEMPLATE/feature_request.yml
+
+          for path in .env .env.docker .dev.vars; do
+            git check-ignore --quiet "$path" || {
+              echo "::error::$path must be ignored by Git."
+              exit 1
+            }
+            if git ls-files --error-unmatch "$path" >/dev/null 2>&1; then
+              echo "::error::$path must not be tracked by Git."
+              exit 1
+            fi
+          done
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
