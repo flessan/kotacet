@@ -175,7 +175,7 @@ Kotacet is prepared as a reusable starting point for a new self-hosted instance.
 
 Start with [the template setup guide](docs/template-setup.md), then follow [self-hosting](docs/self-hosting.md) and [contributing](CONTRIBUTING.md). Every new repository must configure its own database, secrets, email provider (optional), domain, HTTPS reverse proxy, backups, and retention cleanup. A passing CI run is not a production security review or an uptime guarantee.
 
-The GitHub **Template repository** setting is intentionally left for the repository owner to enable after reviewing this preparation. Public HTTPS deployment and a clean GitHub **Use this template** copy have not been verified from this maintainer repository.
+The GitHub **Template repository** setting is enabled. You can create a new repository with **Use this template**. A clean copy rehearsal and public HTTPS deployment have not been verified from this maintainer repository, so validate your new repository and deployment using [the template setup guide](docs/template-setup.md).
 
 ## Contributing
 
